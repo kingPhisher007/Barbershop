@@ -1,0 +1,47 @@
+// Booking queries + serialisation shared by public and staff routes.
+import { fmtPrice, fmtTime, initials } from '../util/dates.js';
+
+export const BOOKING_SELECT = `
+  SELECT b.id, b.status, b.date, b.start_min, b.duration_min, b.price_pesewas, b.manage_token, b.created_at,
+         b.barber_id, b.service_id, b.customer_id,
+         bar.display_name AS barber_name, bar.avg_cut_min, bar.buffer_min, s.name AS service_name,
+         c.name AS customer_name, c.phone AS customer_phone
+    FROM bookings b
+    JOIN barbers bar ON bar.id = b.barber_id
+    JOIN services s ON s.id = b.service_id
+    JOIN customers c ON c.id = b.customer_id`;
+
+/** Customer-facing view of a booking row from BOOKING_SELECT (no phone). */
+export function serializeBooking(r, { includeToken = false } = {}) {
+  const out = {
+    id: r.id,
+    status: r.status,
+    date: r.date,
+    start_min: r.start_min,
+    start_label: fmtTime(r.start_min),
+    end_min: r.start_min + r.duration_min,
+    end_label: fmtTime(r.start_min + r.duration_min),
+    duration_min: r.duration_min,
+    price_pesewas: r.price_pesewas,
+    price_label: fmtPrice(r.price_pesewas),
+    barber: { id: r.barber_id, display_name: r.barber_name, initials: initials(r.barber_name) },
+    service: { id: r.service_id, name: r.service_name },
+    customer: { name: r.customer_name },
+    created_at: r.created_at,
+  };
+  if (includeToken) out.manage_token = r.manage_token;
+  return out;
+}
+
+/** Payload for alert templates. */
+export function alertVars(r) {
+  return {
+    name: r.customer_name,
+    customer: r.customer_name,
+    barber: r.barber_name,
+    service: r.service_name,
+    date: r.date,
+    time: fmtTime(r.start_min),
+    arrive_by: fmtTime(r.start_min - 5),
+  };
+}

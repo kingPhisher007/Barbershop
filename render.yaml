@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: barber-app
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: uploads
+      mountPath: /data/uploads
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: barber-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SHOP_NAME
+        value: The Barber Shop
+      - key: ALERT_PROVIDER
+        value: console
+      - key: DATABASE_SSL
+        value: "true"
+databases:
+  - name: barber-db
+    plan: basic-256mb
+    postgresMajorVersion: "16"

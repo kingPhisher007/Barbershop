@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Book a barber</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0A09}
+a{color:inherit;text-decoration:none}
+a:hover{color:#C9A24B}
+button{font-family:inherit;cursor:pointer}
+button:disabled{cursor:not-allowed}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #F2EBDD;outline-offset:3px}
+</style>
+</helmet>
+<div style="position:relative;overflow:hidden;background:#0B0A09;color:#F2EBDD;font-family:'Inter',system-ui,sans-serif">
+
+  <div style="height:8px;background:repeating-linear-gradient(-45deg,#8C2A22 0 14px,#F2EBDD 14px 28px,#1F3A5F 28px 42px)"></div>
+
+  <header style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:22px 32px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap">
+    <a href="Landing.dc.html" style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:28px;letter-spacing:.16em;text-transform:uppercase">[Shop name]</a>
+    <a href="Landing.dc.html" style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:#A8A092">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+      Back to the shop
+    </a>
+  </header>
+
+  <main style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:24px 32px 96px">
+    <div style="display:flex;flex-direction:column;gap:14px;margin-bottom:48px">
+      <div style="font-size:13px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:{{ accent }}">Book a cut</div>
+      <h1 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:clamp(52px, 8vw, 104px);line-height:.9;text-transform:uppercase">Pick a barber. <span style="color:{{ accent }}">Pick a time.</span></h1>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:48px;align-items:flex-start">
+
+      <div style="flex:1 1 620px;min-width:0;display:flex;flex-direction:column;gap:56px">
+
+        <section style="display:flex;flex-direction:column;gap:18px">
+          <div style="display:flex;align-items:baseline;gap:14px"><span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;color:{{ accent }}">01</span><h2 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;letter-spacing:.06em;text-transform:uppercase">Barber</h2></div>
+          <div style="display:flex;flex-wrap:wrap;gap:14px">
+            <sc-for list="{{ barbers }}" as="b" hint-placeholder-count="3">
+              <button onClick="{{ b.pick }}" style="flex:1 1 180px;min-width:0;box-sizing:border-box;padding:12px;border-radius:20px;border:1px solid {{ b.border }};background:{{ b.bg }};color:#F2EBDD;text-align:left;display:flex;flex-direction:column;gap:12px">
+                <span style="height:120px;border-radius:12px;background:repeating-linear-gradient(135deg,#171411 0 14px,#1D1915 14px 28px);display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:52px;letter-spacing:.04em;color:transparent;-webkit-text-stroke:1px {{ accent }}">{{ b.initials }}</span>
+                <span style="display:flex;flex-direction:column;gap:3px;padding:0 4px 4px">
+                  <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:17px;font-weight:600">{{ b.name }}</span>
+                    <sc-if value="{{ b.usual }}" hint-placeholder-val="{{ false }}"><span style="font-size:11px;font-weight:600;color:#0B0A09;background:{{ accent }};border-radius:999px;padding:2px 8px">Your usual</span></sc-if>
+                  </span>
+                  <span style="font-size:13px;color:#A8A092">{{ b.spec }}</span>
+                  <span style="font-size:12px;color:#A8A092">Avg cut {{ b.avg }} min</span>
+                </span>
+              </button>
+            </sc-for>
+          </div>
+        </section>
+
+        <section style="display:flex;flex-direction:column;gap:18px">
+          <div style="display:flex;align-items:baseline;gap:14px"><span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;color:{{ accent }}">02</span><h2 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;letter-spacing:.06em;text-transform:uppercase">Service</h2></div>
+          <div style="display:flex;flex-wrap:wrap;gap:12px">
+            <sc-for list="{{ services }}" as="sv" hint-placeholder-count="3">
+              <button onClick="{{ sv.pick }}" style="flex:1 1 180px;min-width:0;box-sizing:border-box;padding:18px;border-radius:16px;border:1px solid {{ sv.border }};background:{{ sv.bg }};color:#F2EBDD;text-align:left;display:flex;flex-direction:column;gap:6px">
+                <span style="font-size:16px;font-weight:600">{{ sv.label }}</span>
+                <span style="font-size:13px;color:#A8A092">About {{ sv.mins }} min</span>
+                <span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:28px;color:{{ accent }}">{{ sv.priceLabel }}</span>
+              </button>
+            </sc-for>
+          </div>
+        </section>
+
+        <section style="display:flex;flex-direction:column;gap:18px">
+          <div style="display:flex;align-items:baseline;gap:14px"><span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;color:{{ accent }}">03</span><h2 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;letter-spacing:.06em;text-transform:uppercase">Day</h2></div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <sc-for list="{{ days }}" as="d" hint-placeholder-count="7">
+              <button onClick="{{ d.pick }}" style="flex:1 1 72px;min-width:0;height:80px;box-sizing:border-box;border-radius:16px;border:1px solid {{ d.border }};background:{{ d.bg }};color:{{ d.fg }};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px">
+                <span style="font-size:13px;font-weight:500;color:{{ d.sub }}">{{ d.name }}</span>
+                <span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;line-height:1">{{ d.date }}</span>
+              </button>
+            </sc-for>
+          </div>
+        </section>
+
+        <section style="display:flex;flex-direction:column;gap:18px">
+          <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap"><span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;color:{{ accent }}">04</span><h2 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;letter-spacing:.06em;text-transform:uppercase">Time</h2><span style="font-size:13px;color:#A8A092">Slots match {{ barber.first }}'s average cut of {{ barber.avg }} min</span></div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(112px, 1fr));gap:10px">
+            <sc-for list="{{ slots }}" as="s" hint-placeholder-count="12">
+              <button onClick="{{ s.pick }}" disabled="{{ s.taken }}" style="height:54px;box-sizing:border-box;border-radius:14px;border:1px solid {{ s.border }};background:{{ s.bg }};color:{{ s.fg }};text-decoration:{{ s.deco }};font-size:15px;font-weight:600">{{ s.label }}</button>
+            </sc-for>
+          </div>
+        </section>
+      </div>
+
+      <aside style="flex:0 1 400px;min-width:min(100%, 320px);box-sizing:border-box;position:sticky;top:24px;background:#110F0D;border:1px solid #2B2722;border-radius:28px;padding:28px;display:flex;flex-direction:column;gap:22px">
+
+        <sc-if value="{{ notSent }}" hint-placeholder-val="{{ true }}">
+        <div style="display:flex;flex-direction:column;gap:22px">
+          <div style="display:flex;align-items:center;gap:14px">
+            <div style="width:56px;height:56px;border-radius:50%;box-sizing:border-box;border:1px solid {{ accent }};background:#1B1815;color:{{ accent }};display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;flex:none">{{ barber.initials }}</div>
+            <div style="display:flex;flex-direction:column;gap:2px">
+              <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:28px;line-height:1;text-transform:uppercase">Your booking</div>
+              <div style="font-size:13px;color:#A8A092">with {{ barber.name }}</div>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column">
+            <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+              <div style="display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-top:1px solid #26221E">
+                <span style="font-size:14px;color:#A8A092">{{ r.k }}</span>
+                <span style="font-size:15px;font-weight:600;text-align:right">{{ r.v }}</span>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;border-radius:16px;border:1px solid {{ accent }};padding:14px;background:#1B1815">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="{{ accent }}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path></svg>
+            <div style="font-size:14px;line-height:1.4">{{ arriveText }}</div>
+          </div>
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px">
+            <div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;color:#A8A092">Total</span><span style="font-size:12px;color:#A8A092">Pay after your cut. No deposit.</span></div>
+            <span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:40px;line-height:1;color:{{ accent }}">{{ priceLabel }}</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label for="phone" style="font-size:13px;font-weight:600">Your WhatsApp number</label>
+            <input id="phone" type="tel" placeholder="+233 24 000 0000" style="height:52px;box-sizing:border-box;border-radius:14px;border:1px solid #2B2722;background:#0B0A09;color:#F2EBDD;padding:0 16px;font-size:16px;font-family:inherit">
+          </div>
+          <button onClick="{{ send }}" disabled="{{ noSlot }}" style="height:58px;border-radius:999px;border:none;background:{{ accent }};color:#0B0A09;font-size:16px;font-weight:600;opacity:{{ sendOpacity }}">Request booking</button>
+          <div style="font-size:12px;line-height:1.5;color:#A8A092">{{ barber.first }} confirms your slot. You get an alert when he does, and again when you're next.</div>
+        </div>
+        </sc-if>
+
+        <sc-if value="{{ sent }}" hint-placeholder-val="{{ false }}">
+        <div style="display:flex;flex-direction:column;gap:24px">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center">
+            <div style="width:80px;height:80px;border-radius:50%;box-sizing:border-box;border:2px solid {{ accent }};color:{{ accent }};display:flex;align-items:center;justify-content:center">
+              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+            </div>
+            <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:38px;line-height:1;text-transform:uppercase">Request sent</div>
+            <div style="font-size:15px;line-height:1.5;color:#A8A092">{{ barber.first }} will confirm shortly.<br>{{ doneSummary }}</div>
+          </div>
+          <div style="border:1px solid #26221E;border-radius:18px;padding:18px 16px 4px;display:flex;flex-direction:column">
+            <sc-for list="{{ steps }}" as="st" hint-placeholder-count="4">
+              <div style="display:flex;gap:14px">
+                <div style="display:flex;flex-direction:column;align-items:center;flex:none">
+                  <div style="width:14px;height:14px;border-radius:50%;box-sizing:border-box;border:2px solid {{ st.dotBorder }};background:{{ st.dotBg }};margin-top:3px"></div>
+                  <div style="width:2px;flex:1;min-height:20px;background:#2B2722;display:{{ st.lineDisplay }}"></div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:2px;padding-bottom:18px">
+                  <div style="font-size:15px;font-weight:600">{{ st.label }}</div>
+                  <div style="font-size:13px;color:#A8A092">{{ st.sub }}</div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+          <button onClick="{{ reset }}" style="height:54px;border-radius:999px;border:1px solid #3A352E;background:transparent;color:#F2EBDD;font-size:15px;font-weight:600">Book another cut</button>
+        </div>
+        </sc-if>
+      </aside>
+    </div>
+  </main>
+
+  <svg width="100%" height="100%" aria-hidden="true" style="position:absolute;left:0;top:0;pointer-events:none;opacity:.05">
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .7 0"></feColorMatrix></filter>
+    <rect width="100%" height="100%" filter="url(#grain)"></rect>
+  </svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C9A24B","options":["#C9A24B","#C98A5E","#8FB8A0"]},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { barberId: 'kojo', serviceId: 'cut', day: 0, slot: null, sent: false };
+  }
+
+  fmt(m) {
+    const h = Math.floor(m / 60);
+    const mm = m % 60;
+    const ap = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 || 12;
+    return h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap;
+  }
+
+  slotsFor(barber, bi, d) {
+    const out = [];
+    let i = 0;
+    for (let t = 540; t + barber.avg <= 1080; t += barber.avg) {
+      const taken = ((i * 7 + d * 3 + bi * 2) % 5 === 0) || (d === 0 && i < 2);
+      out.push({ i: i, min: t, taken: taken });
+      i++;
+    }
+    return out;
+  }
+
+  renderVals() {
+    const accent = this.props.accent ?? '#C9A24B';
+    const s = this.state;
+
+    const raw = [
+      { id: 'kojo', name: 'Kojo Mensah', initials: 'KM', spec: 'Fades & tapers', avg: 35, usual: true },
+      { id: 'yaw', name: 'Yaw Boateng', initials: 'YB', spec: 'Beards & line-ups', avg: 30, usual: false },
+      { id: 'kwame', name: 'Kwame Asare', initials: 'KA', spec: 'Classic cuts & kids', avg: 40, usual: false }
+    ];
+    const barbers = raw.map((b) => {
+      const sel = b.id === s.barberId;
+      return {
+        ...b,
+        first: b.name.split(' ')[0],
+        bg: sel ? '#1F1B15' : '#110F0D',
+        border: sel ? accent : '#2B2722',
+        pick: () => this.setState({ barberId: b.id, slot: null, sent: false })
+      };
+    });
+    const bi = Math.max(0, barbers.findIndex((b) => b.id === s.barberId));
+    const barber = barbers[bi];
+
+    const services = [
+      { id: 'cut', label: 'Haircut', mins: barber.avg, price: 40 },
+      { id: 'cutbeard', label: 'Haircut + beard', mins: barber.avg + 15, price: 60 },
+      { id: 'beard', label: 'Beard trim', mins: 20, price: 25 }
+    ].map((sv) => {
+      const sel = sv.id === s.serviceId;
+      return {
+        ...sv,
+        priceLabel: 'GH₵ ' + sv.price,
+        bg: sel ? '#1F1B15' : '#110F0D',
+        border: sel ? accent : '#2B2722',
+        pick: () => this.setState({ serviceId: sv.id, sent: false })
+      };
+    });
+    const service = services.find((x) => x.id === s.serviceId) || services[0];
+
+    const dayNames = ['Today', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const dayDates = [6, 7, 8, 9, 10, 11, 12];
+    const dayFull = ['Today, Sun 6 Dec', 'Mon 7 Dec', 'Tue 8 Dec', 'Wed 9 Dec', 'Thu 10 Dec', 'Fri 11 Dec', 'Sat 12 Dec'];
+    const days = dayNames.map((n, i) => {
+      const sel = i === s.day;
+      return {
+        name: n,
+        date: dayDates[i],
+        bg: sel ? accent : '#110F0D',
+        border: sel ? accent : '#2B2722',
+        fg: sel ? '#0B0A09' : '#F2EBDD',
+        sub: sel ? '#0B0A09' : '#A8A092',
+        pick: () => this.setState({ day: i, slot: null, sent: false })
+      };
+    });
+
+    const slotList = this.slotsFor(barber, bi, s.day);
+    const slots = slotList.map((x) => {
+      const sel = s.slot === x.i;
+      return {
+        label: this.fmt(x.min),
+        taken: x.taken,
+        bg: sel ? accent : '#110F0D',
+        border: sel ? accent : (x.taken ? '#1E1B18' : '#2B2722'),
+        fg: sel ? '#0B0A09' : (x.taken ? '#6F675D' : '#F2EBDD'),
+        deco: x.taken ? 'line-through' : 'none',
+        pick: () => this.setState({ slot: x.i, sent: false })
+      };
+    });
+
+    const chosen = s.slot !== null ? slotList[s.slot] : null;
+    const noSlot = chosen === null || chosen === undefined;
+    const start = noSlot ? 0 : chosen.min;
+    const end = start + service.mins;
+
+    const rows = [
+      { k: 'Service', v: service.label },
+      { k: 'Date', v: dayFull[s.day] },
+      { k: 'Time', v: noSlot ? 'Pick a time' : this.fmt(start) },
+      { k: 'Cut takes about', v: service.mins + ' min' }
+    ];
+
+    const stepDefs = [
+      { label: 'Request sent', sub: barber.first + ' gets an alert now', done: true },
+      { label: 'Barber confirms', sub: 'You get a WhatsApp message', done: false },
+      { label: "You're next", sub: 'Alert when it is nearly your turn', done: false },
+      { label: 'Cut done', sub: 'Pay at the shop', done: false }
+    ];
+    const steps = stepDefs.map((st, i) => ({
+      label: st.label,
+      sub: st.sub,
+      dotBg: st.done ? accent : 'transparent',
+      dotBorder: st.done ? accent : '#4A433B',
+      lineDisplay: i < stepDefs.length - 1 ? 'block' : 'none'
+    }));
+
+    return {
+      accent: accent,
+      barbers: barbers,
+      barber: barber,
+      services: services,
+      days: days,
+      slots: slots,
+      rows: rows,
+      steps: steps,
+      noSlot: noSlot,
+      sendOpacity: noSlot ? 0.4 : 1,
+      notSent: !s.sent,
+      sent: s.sent,
+      priceLabel: 'GH₵ ' + service.price,
+      arriveText: noSlot ? 'Pick a time and we will tell you when to arrive.' : 'Please arrive by ' + this.fmt(start - 5) + '. Your cut should be done around ' + this.fmt(end) + '.',
+      doneSummary: noSlot ? '' : dayFull[s.day] + ' · ' + this.fmt(start),
+      send: () => { if (this.state.slot !== null) this.setState({ sent: true }); },
+      reset: () => this.setState({ sent: false, slot: null, day: 0, serviceId: 'cut', barberId: 'kojo' })
+    };
+  }
+}
+</script>
+</body>
+</html>

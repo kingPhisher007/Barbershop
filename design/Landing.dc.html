@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Barber shop landing page</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0A09}
+a{color:inherit;text-decoration:none}
+a:hover{color:#C9A24B}
+a:focus-visible{outline:2px solid #F2EBDD;outline-offset:3px}
+</style>
+</helmet>
+<div style="position:relative;overflow:hidden;background:#0B0A09;color:#F2EBDD;font-family:'Inter',system-ui,sans-serif">
+
+  <div style="height:8px;background:repeating-linear-gradient(-45deg,#8C2A22 0 14px,#F2EBDD 14px 28px,#1F3A5F 28px 42px)"></div>
+
+  <header style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:22px 32px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap">
+    <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:28px;letter-spacing:.16em;text-transform:uppercase">[Shop name]</div>
+    <nav style="display:flex;align-items:center;gap:28px;flex-wrap:wrap;font-size:14px;font-weight:500">
+      <a href="#barbers">Barbers</a>
+      <a href="#how">How it works</a>
+      <a href="#services">Services</a>
+      <a href="#app">Get the app</a>
+      <a href="#contact">Visit</a>
+    </nav>
+    <a href="Booking.dc.html" style="display:flex;align-items:center;justify-content:center;height:46px;padding:0 24px;border-radius:999px;background:{{ accent }};color:#0B0A09;font-size:14px;font-weight:600">Book now</a>
+  </header>
+
+  <section style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:48px 32px 72px;display:flex;flex-wrap:wrap;gap:56px;align-items:stretch">
+    <div style="flex:1 1 560px;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:32px">
+      <div style="display:flex;align-items:center;gap:14px;font-size:13px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:{{ accent }}">
+        <span style="width:40px;height:1px;background:{{ accent }}"></span>
+        Book ahead · Skip the queue
+      </div>
+      <h1 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:clamp(64px, 10vw, 152px);line-height:.88;text-transform:uppercase;letter-spacing:-.005em">Skip the queue. <span style="display:block;color:{{ accent }}">Keep the cut.</span></h1>
+      <p style="margin:0;max-width:520px;font-size:18px;line-height:1.6;color:#A8A092">Choose the barber you trust, pick a time that works, and we'll alert you the moment you're next. No more sitting in the shop waiting for your turn.</p>
+      <div style="display:flex;gap:14px;flex-wrap:wrap">
+        <a href="Booking.dc.html" style="display:flex;align-items:center;justify-content:center;height:58px;padding:0 34px;border-radius:999px;background:{{ accent }};color:#0B0A09;font-size:16px;font-weight:600">Book a barber</a>
+        <a href="#app" style="display:flex;align-items:center;justify-content:center;gap:10px;height:58px;padding:0 30px;border-radius:999px;border:1px solid #3A352E;font-size:16px;font-weight:500">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg>
+          Install the app
+        </a>
+      </div>
+      <div style="display:flex;gap:36px;flex-wrap:wrap;padding-top:28px;border-top:1px solid #2B2722">
+        <div style="display:flex;flex-direction:column;gap:4px"><span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:34px;color:{{ accent }}">01</span><span style="font-size:14px;color:#A8A092">Pick your barber</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:34px;color:{{ accent }}">02</span><span style="font-size:14px;color:#A8A092">Choose a time</span></div>
+        <div style="display:flex;flex-direction:column;gap:4px"><span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:34px;color:{{ accent }}">03</span><span style="font-size:14px;color:#A8A092">Walk in when you're next</span></div>
+      </div>
+    </div>
+
+    <div style="flex:1 1 420px;min-width:0;position:relative;min-height:640px;border-radius:28px;border:1px solid #2B2722;overflow:hidden;background:repeating-linear-gradient(135deg,#171411 0 16px,#1D1915 16px 32px)">
+      <div style="position:absolute;top:0;bottom:0;left:0;width:10px;background:repeating-linear-gradient(-45deg,#8C2A22 0 14px,#F2EBDD 14px 28px,#1F3A5F 28px 42px)"></div>
+      <div style="position:absolute;left:34px;top:30px;font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:#A8A092;background:#0B0A09;border:1px solid #2B2722;border-radius:999px;padding:8px 14px">Photo · Barber mid-fade</div>
+      <div style="position:absolute;right:28px;top:28px;display:flex;flex-direction:column;gap:2px;background:#0B0A09;border:1px solid {{ accent }};border-radius:16px;padding:14px 18px">
+        <span style="font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#A8A092">Next free · Kojo</span>
+        <span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:34px;color:{{ accent }}">10:15 AM</span>
+      </div>
+      <div style="position:absolute;left:34px;right:28px;bottom:28px;display:flex;gap:14px;align-items:flex-start;background:#F2EBDD;color:#0B0A09;border-radius:18px;padding:18px">
+        <div style="width:40px;height:40px;border-radius:12px;background:#0B0A09;color:{{ accent }};display:flex;align-items:center;justify-content:center;flex:none">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:3px">
+          <div style="display:flex;justify-content:space-between;gap:12px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase"><span>[Shop name]</span><span>Now</span></div>
+          <div style="font-size:15px;font-weight:600;line-height:1.35">You're next. Kojo is finishing up, head over now.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div style="background:{{ accent }};color:#0B0A09;padding:20px 32px;display:flex;justify-content:center;gap:34px;flex-wrap:wrap;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:28px;letter-spacing:.08em;text-transform:uppercase">
+    <span>Book ahead</span><span aria-hidden="true">/</span><span>Pick your barber</span><span aria-hidden="true">/</span><span>Walk in on time</span><span aria-hidden="true">/</span><span>Pay after your cut</span>
+  </div>
+
+  <section id="barbers" style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:110px 32px 40px">
+    <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:48px">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div style="font-size:13px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:{{ accent }}">01 / The barbers</div>
+        <h2 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:clamp(44px, 6vw, 88px);line-height:.92;text-transform:uppercase">Choose your barber</h2>
+      </div>
+      <p style="margin:0;max-width:380px;font-size:16px;line-height:1.6;color:#A8A092">Every barber runs their own profile, hours and portfolio. Pick the one whose work you like.</p>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:24px">
+      <sc-for list="{{ barbers }}" as="b" hint-placeholder-count="3">
+        <div style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:20px">
+          <div style="position:relative;aspect-ratio:4/5;border-radius:24px;border:1px solid #2B2722;overflow:hidden;background:repeating-linear-gradient(135deg,#171411 0 16px,#1D1915 16px 32px);display:flex;align-items:center;justify-content:center">
+            <span style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:150px;letter-spacing:.04em;color:transparent;-webkit-text-stroke:1px {{ accent }}">{{ b.initials }}</span>
+            <span style="position:absolute;left:18px;bottom:18px;font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#A8A092;background:#0B0A09;border:1px solid #2B2722;border-radius:999px;padding:7px 12px">Photo · Portrait</span>
+            <sc-if value="{{ b.usual }}" hint-placeholder-val="{{ false }}">
+              <span style="position:absolute;right:18px;top:18px;font-size:12px;font-weight:600;letter-spacing:.06em;color:#0B0A09;background:{{ accent }};border-radius:999px;padding:7px 14px">Your usual</span>
+            </sc-if>
+          </div>
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px">
+            <div style="display:flex;flex-direction:column;gap:4px">
+              <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:38px;line-height:1;text-transform:uppercase">{{ b.name }}</div>
+              <div style="font-size:15px;color:#A8A092">{{ b.spec }}</div>
+            </div>
+            <div style="text-align:right;display:flex;flex-direction:column;gap:2px;font-size:13px;color:#A8A092"><span>Avg cut {{ b.avg }} min</span><span>Next free {{ b.nextFree }}</span></div>
+          </div>
+          <a href="Booking.dc.html" style="display:flex;align-items:center;justify-content:center;height:52px;border-radius:999px;border:1px solid #3A352E;font-size:15px;font-weight:600">Book {{ b.first }}</a>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+
+  <section id="how" style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:110px 32px 40px">
+    <div style="display:flex;flex-direction:column;gap:16px;margin-bottom:56px">
+      <div style="font-size:13px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:{{ accent }}">02 / How it works</div>
+      <h2 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:clamp(44px, 6vw, 88px);line-height:.92;text-transform:uppercase">Four steps. No waiting room.</h2>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:0;border-top:1px solid #2B2722">
+      <sc-for list="{{ steps }}" as="st" hint-placeholder-count="4">
+        <div style="flex:1 1 240px;min-width:0;box-sizing:border-box;padding:28px 28px 36px 0;display:flex;flex-direction:column;gap:14px">
+          <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:96px;line-height:.9;color:transparent;-webkit-text-stroke:1px {{ accent }}">{{ st.n }}</div>
+          <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;line-height:1;text-transform:uppercase">{{ st.title }}</div>
+          <div style="font-size:15px;line-height:1.6;color:#A8A092">{{ st.text }}</div>
+        </div>
+      </sc-for>
+    </div>
+  </section>
+
+  <section id="services" style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:110px 32px 40px;display:flex;flex-wrap:wrap;gap:64px">
+    <div style="flex:1 1 360px;min-width:0;display:flex;flex-direction:column;gap:24px">
+      <div style="font-size:13px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:{{ accent }}">03 / Services</div>
+      <h2 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:clamp(44px, 6vw, 88px);line-height:.92;text-transform:uppercase">Pay after the cut</h2>
+      <p style="margin:0;max-width:400px;font-size:16px;line-height:1.6;color:#A8A092">No deposits and no card on file. Book, get your cut, then pay your barber at the shop.</p>
+      <div style="display:flex;align-items:center;gap:14px;border:1px solid {{ accent }};border-radius:18px;padding:18px 20px;max-width:400px">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="{{ accent }}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><circle cx="6" cy="6" r="3"></circle><path d="M8.12 8.12 12 12"></path><path d="M20 4 8.12 15.88"></path><circle cx="6" cy="18" r="3"></circle><path d="M14.8 14.8 20 20"></path></svg>
+        <div style="font-size:15px;line-height:1.5"><b>Walk-ins welcome.</b> One chair is always kept free for people without a booking.</div>
+      </div>
+    </div>
+    <div style="flex:1 1 480px;min-width:0;display:flex;flex-direction:column">
+      <sc-for list="{{ services }}" as="sv" hint-placeholder-count="4">
+        <div style="display:flex;align-items:baseline;gap:16px;padding:26px 0;border-bottom:1px solid #2B2722">
+          <div style="display:flex;flex-direction:column;gap:4px;flex:1;min-width:0">
+            <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:34px;line-height:1;text-transform:uppercase">{{ sv.label }}</div>
+            <div style="font-size:14px;color:#A8A092">{{ sv.note }} · about {{ sv.mins }}</div>
+          </div>
+          <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:34px;color:{{ accent }};white-space:nowrap">{{ sv.price }}</div>
+        </div>
+      </sc-for>
+      <div style="padding-top:14px;font-size:12px;color:#A8A092">Sample prices. Set your own in the barber dashboard.</div>
+    </div>
+  </section>
+
+  <section id="app" style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:110px 32px 110px">
+    <div style="display:flex;flex-wrap:wrap;gap:64px;align-items:center;border:1px solid #2B2722;border-radius:32px;padding:56px;background:#110F0D">
+      <div style="flex:1 1 400px;min-width:0;display:flex;flex-direction:column;gap:28px">
+        <div style="font-size:13px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:{{ accent }}">04 / The app</div>
+        <h2 style="margin:0;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:clamp(44px, 6vw, 88px);line-height:.92;text-transform:uppercase">Take the shop with you</h2>
+        <p style="margin:0;max-width:460px;font-size:16px;line-height:1.6;color:#A8A092">Install it straight from your browser. It sits on your home screen like any other app, so booking and alerts are one tap away. No app store needed.</p>
+        <div style="display:flex;flex-direction:column;gap:14px;max-width:460px">
+          <div style="display:flex;gap:14px;align-items:center;font-size:15px"><span style="width:32px;height:32px;border-radius:50%;border:1px solid {{ accent }};color:{{ accent }};display:flex;align-items:center;justify-content:center;font-weight:600;flex:none">1</span>Open this site on your phone</div>
+          <div style="display:flex;gap:14px;align-items:center;font-size:15px"><span style="width:32px;height:32px;border-radius:50%;border:1px solid {{ accent }};color:{{ accent }};display:flex;align-items:center;justify-content:center;font-weight:600;flex:none">2</span>Tap Install, or Add to Home Screen</div>
+          <div style="display:flex;gap:14px;align-items:center;font-size:15px"><span style="width:32px;height:32px;border-radius:50%;border:1px solid {{ accent }};color:{{ accent }};display:flex;align-items:center;justify-content:center;font-weight:600;flex:none">3</span>Book and get alerts when you're next</div>
+        </div>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+          <a href="#app" style="display:flex;align-items:center;justify-content:center;gap:10px;height:56px;padding:0 30px;border-radius:999px;background:{{ accent }};color:#0B0A09;font-size:16px;font-weight:600">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path></svg>
+            Install app
+          </a>
+          <span style="font-size:13px;color:#A8A092">Works on Android and iPhone</span>
+        </div>
+      </div>
+      <div style="flex:1 1 300px;min-width:0;display:flex;justify-content:center">
+        <div style="width:290px;height:580px;box-sizing:border-box;border:10px solid #231F1B;border-radius:48px;background:#0B0A09;padding:26px 18px;display:flex;flex-direction:column;gap:16px;overflow:hidden">
+          <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:15px;letter-spacing:.14em;text-transform:uppercase;text-align:center">[Shop name]</div>
+          <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:34px;line-height:.95;text-transform:uppercase">Pick a time <span style="display:block;color:{{ accent }}">with Kojo</span></div>
+          <div style="display:flex;gap:6px">
+            <span style="flex:1;height:50px;border-radius:12px;background:{{ accent }};color:#0B0A09;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;font-weight:600">Today<b style="font-size:16px">6</b></span>
+            <span style="flex:1;height:50px;border-radius:12px;border:1px solid #2B2722;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:#A8A092">Mon<b style="font-size:16px;color:#F2EBDD">7</b></span>
+            <span style="flex:1;height:50px;border-radius:12px;border:1px solid #2B2722;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:#A8A092">Tue<b style="font-size:16px;color:#F2EBDD">8</b></span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:8px">
+            <span style="height:42px;border-radius:10px;border:1px solid #1E1B18;color:#6F675D;text-decoration:line-through;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600">9:00 AM</span>
+            <span style="height:42px;border-radius:10px;border:1px solid #1E1B18;color:#6F675D;text-decoration:line-through;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600">9:35 AM</span>
+            <span style="height:42px;border-radius:10px;border:1px solid {{ accent }};background:{{ accent }};color:#0B0A09;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600">10:15 AM</span>
+            <span style="height:42px;border-radius:10px;border:1px solid #2B2722;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600">10:50 AM</span>
+            <span style="height:42px;border-radius:10px;border:1px solid #2B2722;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600">11:25 AM</span>
+            <span style="height:42px;border-radius:10px;border:1px solid #2B2722;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600">12:00 PM</span>
+          </div>
+          <div style="margin-top:auto;height:48px;border-radius:14px;background:{{ accent }};color:#0B0A09;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:600">Continue</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer id="contact" style="border-top:1px solid #2B2722;background:#080706">
+    <div style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:64px 32px 40px;display:flex;flex-wrap:wrap;gap:48px;justify-content:space-between">
+      <div style="flex:1 1 280px;display:flex;flex-direction:column;gap:14px">
+        <div style="font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:34px;letter-spacing:.14em;text-transform:uppercase">[Shop name]</div>
+        <div style="font-size:15px;line-height:1.6;color:#A8A092;max-width:300px">Sharp cuts, no waiting. Book your barber and walk in on time.</div>
+      </div>
+      <div style="flex:1 1 180px;display:flex;flex-direction:column;gap:10px;font-size:15px">
+        <div style="font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:{{ accent }}">Hours</div>
+        <div style="color:#A8A092">[Opening hours]</div>
+      </div>
+      <div style="flex:1 1 180px;display:flex;flex-direction:column;gap:10px;font-size:15px">
+        <div style="font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:{{ accent }}">Visit</div>
+        <div style="color:#A8A092">[Shop address]</div>
+      </div>
+      <div style="flex:1 1 180px;display:flex;flex-direction:column;gap:10px;font-size:15px">
+        <div style="font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:{{ accent }}">Contact</div>
+        <div style="color:#A8A092">[Phone number]</div>
+        <div style="color:#A8A092">[WhatsApp number]</div>
+      </div>
+    </div>
+    <div style="width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box;padding:0 32px 32px;font-size:12px;color:#A8A092">© [Year] [Shop name]. All rights reserved.</div>
+  </footer>
+
+  <svg width="100%" height="100%" aria-hidden="true" style="position:absolute;left:0;top:0;pointer-events:none;opacity:.05">
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .7 0"></feColorMatrix></filter>
+    <rect width="100%" height="100%" filter="url(#grain)"></rect>
+  </svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#C9A24B","options":["#C9A24B","#C98A5E","#8FB8A0"]},"$preview":{"width":1440,"height":4000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      accent: this.props.accent ?? '#C9A24B',
+      barbers: [
+        { name: 'Kojo Mensah', first: 'Kojo', initials: 'KM', spec: 'Fades & tapers', avg: 35, nextFree: '10:15 AM', usual: true },
+        { name: 'Yaw Boateng', first: 'Yaw', initials: 'YB', spec: 'Beards & line-ups', avg: 30, nextFree: '9:30 AM', usual: false },
+        { name: 'Kwame Asare', first: 'Kwame', initials: 'KA', spec: 'Classic cuts & kids', avg: 40, nextFree: '11:00 AM', usual: false }
+      ],
+      steps: [
+        { n: '01', title: 'Pick a barber', text: 'Browse profiles and recent work, then choose who you want.' },
+        { n: '02', title: 'Choose a time', text: "Slots are sized to your barber's average cut, so you know when to arrive." },
+        { n: '03', title: 'Get confirmed', text: 'Your barber confirms the booking and you get an alert.' },
+        { n: '04', title: 'Walk in on time', text: "We alert you when you're next. Pay after your cut." }
+      ],
+      services: [
+        { label: 'Haircut', note: 'Fade, taper or classic', mins: '35 min', price: 'GH₵ 40' },
+        { label: 'Haircut + beard', note: 'Cut plus beard shape-up', mins: '50 min', price: 'GH₵ 60' },
+        { label: 'Beard trim', note: 'Shape and line-up', mins: '20 min', price: 'GH₵ 25' },
+        { label: 'Kids cut', note: 'Under 12', mins: '30 min', price: 'GH₵ 30' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

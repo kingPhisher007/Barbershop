@@ -1,0 +1,41 @@
+# Usage: JWT_SECRET=$(openssl rand -hex 32) POSTGRES_PASSWORD=choose-one docker compose up --build
+# Then seed once: docker compose exec app node src/seed.js   (prints generated passwords once)
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: barber
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: barber
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U barber -d barber"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgres://barber:${POSTGRES_PASSWORD}@db:5432/barber
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET (32+ chars)}
+      SHOP_NAME: ${SHOP_NAME:-The Barber Shop}
+      ALERT_PROVIDER: ${ALERT_PROVIDER:-console}
+      HUBTEL_CLIENT_ID: ${HUBTEL_CLIENT_ID:-}
+      HUBTEL_CLIENT_SECRET: ${HUBTEL_CLIENT_SECRET:-}
+      HUBTEL_SENDER_ID: ${HUBTEL_SENDER_ID:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_TEMPLATE_NAME: ${WHATSAPP_TEMPLATE_NAME:-}
+    volumes:
+      - uploads:/data/uploads
+    ports:
+      - "3000:3000"
+volumes:
+  pgdata:
+  uploads:
