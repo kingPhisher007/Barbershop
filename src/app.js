@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import helmet from 'helmet';
@@ -47,11 +48,25 @@ export function createApp(pool, config, extras = {}) {
       },
     }),
   );
+  // Smaller downloads on slow phone connections. The live stream is marked no-transform, which this respects.
+  app.use(compression());
   app.use(cookieParser());
   app.use(express.json({ limit: '100kb' }));
 
-  app.use(express.static(config.publicDir));
-  app.use('/uploads', express.static(config.uploadDir, { fallthrough: true, index: false }));
+  app.use(
+    express.static(config.publicDir, {
+      setHeaders(res, file) {
+        if (file.endsWith(`${path.sep}sw.js`)) {
+          // Browsers must always re-check the service worker, and it may control the whole site.
+          res.set({ 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
+        } else if (file.includes(`${path.sep}icons${path.sep}`)) {
+          res.set('Cache-Control', 'public, max-age=604800');
+        }
+      },
+    }),
+  );
+  // Uploaded photo names are random and never reused, so phones can keep them.
+  app.use('/uploads', express.static(config.uploadDir, { fallthrough: true, index: false, maxAge: '30d', immutable: true }));
 
   const api = express.Router();
   mountPublicRoutes(api, ctx);

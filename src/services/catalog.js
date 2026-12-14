@@ -7,6 +7,11 @@ export async function getSetting(db, key, fallback = null) {
   return r.rowCount ? r.rows[0].value : fallback;
 }
 
+/** 'clerk' (requests wait for the clerk, default) or 'auto' (confirmed at once). */
+export async function getBookingMode(db) {
+  return (await getSetting(db, 'booking_mode', 'clerk')) === 'auto' ? 'auto' : 'clerk';
+}
+
 export async function getAllSettings(db) {
   const r = await db.query('SELECT key, value FROM settings');
   return Object.fromEntries(r.rows.map((x) => [x.key, x.value]));

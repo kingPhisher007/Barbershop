@@ -323,3 +323,35 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---- Phones and touch screens ---- */
+html { -webkit-tap-highlight-color: transparent; }
+/* No double-tap-to-zoom delay on anything you press */
+a, button, summary, label, select, input, textarea { touch-action: manipulation; }
+/* dvh follows the phone's moving address bar; the line above it is the fallback */
+#app { min-height: 100vh; min-height: 100dvh; }
+/* Keep content out from under the notch and the home bar (the pages ask for full-screen with viewport-fit=cover) */
+.wrap { padding-left: max(var(--gutter), env(safe-area-inset-left)); padding-right: max(var(--gutter), env(safe-area-inset-right)); }
+.legal { padding-bottom: calc(36px + env(safe-area-inset-bottom)); }
+
+@media (max-width: 720px), (pointer: coarse) {
+  /* The full-screen film grain repaints on every scroll frame, which is slow on cheaper phones */
+  body::before { display: none; }
+  /* Everything you press is at least 44px tall */
+  .brand, .crumb, .more-days, .link, .site-nav a, .site-footer a, .tel, .contact a { display: inline-flex; align-items: center; min-height: 44px; }
+  .more summary, .barber-card > summary { min-height: 44px; }
+  .more summary { padding: 12px 0; }
+  .check { min-height: 44px; }
+  .site-footer .footer-grid > div > a { align-self: flex-start; }
+}
+
+/* The "put it on your home screen" box (customer footer, staff account page) */
+.install-box { margin-top: 8px; }
+.install-box[hidden] { display: none; }
+.install-box p { font-size: 14px; color: var(--muted); }
+.install-box .btn { height: 48px; }
+
+/* Opened from the home screen: no browser bars, so give the top a little room under the status bar */
+@media (display-mode: standalone) {
+  .pole { margin-top: env(safe-area-inset-top); }
+}

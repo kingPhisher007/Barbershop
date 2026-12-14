@@ -33,8 +33,17 @@ export function serializeBooking(r, { includeToken = false } = {}) {
   return out;
 }
 
+/** Phone to alert for a barber: his staff phone, else his public phone, else null. */
+export async function barberAlertPhone(db, barberId) {
+  const r = await db.query(
+    'SELECT COALESCE(s.phone, b.public_phone) AS phone FROM barbers b JOIN staff s ON s.id = b.staff_id WHERE b.id=$1',
+    [barberId],
+  );
+  return r.rows[0]?.phone ?? null;
+}
+
 /** Payload for alert templates. */
-export function alertVars(r) {
+export function alertVars(r, extra = {}) {
   return {
     name: r.customer_name,
     customer: r.customer_name,
@@ -43,5 +52,6 @@ export function alertVars(r) {
     date: r.date,
     time: fmtTime(r.start_min),
     arrive_by: fmtTime(r.start_min - 5),
+    ...extra,
   };
 }

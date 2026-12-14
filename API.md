@@ -160,21 +160,17 @@ Clears the cookie. 200 `{ "ok": true }`.
 ### Barber (role `barber`)
 
 #### GET /api/barber/bookings?date=YYYY-MM-DD
-Defaults to today. Only this barber's bookings, ordered by time, with the customer's phone.
+Defaults to today. This barber's schedule for the day: only bookings the clerk has settled (`confirmed`, `in_chair`, `done`, `no_show`, `cancelled`). Requests waiting for the clerk, and declined ones, are not shown. Ordered by time, with the customer's phone.
 ```json
 { "date": "2026-12-12", "bookings": [
-  { "id": 7, "status": "requested", "start_min": 540, "start_label": "9:00 AM", "end_label": "9:35 AM", "duration_min": 35,
+  { "id": 7, "status": "confirmed", "start_min": 540, "start_label": "9:00 AM", "end_label": "9:35 AM", "duration_min": 35,
     "price_pesewas": 4000, "price_label": "GH₵40.00", "service": { "id": 1, "name": "Haircut" },
     "customer": { "name": "Ama Owusu", "phone": "+233241234567" }, "...": "..." } ] }
 ```
-
-#### GET /api/barber/requests
-Every `requested` booking of this barber from today on (any date), oldest first, same booking shape as above. Used by the dashboard's "Requests" list.
-
-#### POST /api/barber/bookings/:id/confirm  and  /decline
-No body. Only a `requested` booking can be decided (409 `invalid_state` otherwise). The customer is alerted. Another barber's booking, or an unknown id, is 404. Returns `{ "booking": { ... } }`.
+**Removed in the clerk-control change:** `GET /api/barber/requests` and `POST /api/barber/bookings/:id/confirm|decline` (now 404). The clerk answers requests, see below.
 
 #### GET /api/barber/profile
+Also returns `"permissions": { "profile": true, "portfolio": true, "hours": false }`: what the clerk or admin lets this barber change. Defaults: profile and photos yes, hours/time off/cut time no.
 ```json
 { "barber": { "id": 1, "display_name": "Kojo Mensah", "initials": "KM", "specialty": "Fades & tapers", "bio": "",
               "avg_cut_min": 35, "buffer_min": 5, "public_phone": "+233200000001", "is_walkin_chair": false },
@@ -184,9 +180,11 @@ No body. Only a `requested` booking can be decided (409 `invalid_state` otherwis
 ```
 
 #### PUT /api/barber/profile
+Fields `display_name, specialty, bio, public_phone` need the `profile` permission; `avg_cut_min, buffer_min` need `hours`. If any supplied field is not allowed the whole request is 403 `not_allowed` and nothing is saved. Every edit writes a history line.
 Any of `display_name` (2-60), `specialty` (max 80), `bio` (max 600), `avg_cut_min` (10-120), `buffer_min` (0-30), `public_phone` (phone, or `""`/`null` to clear). Unknown fields (e.g. `is_walkin_chair`) are 400. Returns the full profile. A new `avg_cut_min` changes the slot grid for new bookings immediately; existing bookings keep their duration.
 
 #### PUT /api/barber/hours
+Needs the `hours` permission, else 403 `not_allowed`. The clerk normally does this (`PUT /api/clerk/barbers/:id/hours`).
 Replaces the whole week. An empty array closes every day. Ranges on one weekday may not overlap.
 ```json
 { "hours": [ { "weekday": 1, "start_min": 540, "end_min": 780 }, { "weekday": 1, "start_min": 840, "end_min": 1020 } ] }
@@ -194,9 +192,11 @@ Replaces the whole week. An empty array closes every day. Ranges on one weekday 
 Returns `{ "hours": [...] }` with labels. Nothing changes if any range is invalid.
 
 #### GET /api/barber/time-off, POST /api/barber/time-off, DELETE /api/barber/time-off/:id
+GET is always allowed. POST and DELETE need the `hours` permission, else 403 `not_allowed`.
 POST `{ "date": "2026-12-25", "reason": "Christmas" }` (today or later) returns 201 `{ "time_off": {...}, "open_bookings_that_day": 1 }`. The day shows no slots from then on, but existing bookings are not cancelled: the barber decides what to do with them.
 
 #### POST /api/barber/portfolio
+Needs the `portfolio` permission (also for DELETE below), else 403 `not_allowed`.
 `multipart/form-data` with the file in field `image` and optional text field `caption` (max 100). JPEG, PNG or WebP only, 5 MB max, at most 24 photos. The file type is read from the file's own bytes (filename and declared type are ignored) and saved under a random name.
 201 `{ "photo": { "id": 3, "url": "/uploads/9f1c...png", "caption": "Skin fade" } }`. 415 `unsupported_media`, 413 `file_too_large`, 409 `portfolio_full`.
 
@@ -215,7 +215,7 @@ A queue entry is `{ "kind": "booking" | "walkin", "id", "name", "phone", "status
   "next_up": { "kind": "walkin", "id": 2, "...": "..." },
   "pending_requests": 1 }
 ```
-`pending_requests` counts today's bookings still waiting for the barber to confirm.
+`pending_requests` counts today's bookings still waiting in the clerk's Incoming list for this barber.
 
 #### GET /api/clerk/board?date=
 Defaults to today. `{ "date": "...", "barbers": [ <view per active barber, display order> ] }`.
@@ -243,6 +243,33 @@ The "next" button. Finishes whoever is in this barber's chair (marks `done`), mo
 
 ---
 
+#### Clerk control over bookings
+All clerk/admin only. A booking view is the usual booking object plus `customer: { name, phone }`. Every action writes a history line and alerts the people affected.
+
+| route | what it does |
+|---|---|
+| `GET /api/clerk/incoming` | `{ incoming: [...] }` every `requested` booking from today on, oldest first |
+| `GET /api/clerk/bookings?date=` | `{ date, bookings: [...] }` all statuses, all active barbers, ordered by barber then time |
+| `POST /api/clerk/bookings` | book on a customer's behalf: `{ barber_id, service_id, date, start_min, name, phone }`. 201, status `confirmed`; customer gets `booking_confirmed`, barber gets `booking_forwarded`. 409 `slot_unavailable` |
+| `POST /api/clerk/bookings/:id/confirm` | `requested` to `confirmed`. This is the "forward": customer `booking_confirmed`, barber `booking_forwarded` and a live `booking_forwarded` event. Otherwise 409 `invalid_state` |
+| `POST /api/clerk/bookings/:id/reschedule` | `{ barber_id?, date?, start_min }` for a `requested` or `confirmed` booking. Duration is recomputed for the new barber, price is kept. A booking never clashes with its own old slot. 409 `slot_unavailable`, 404 inactive barber. If it was confirmed: customer `booking_rescheduled`; a new barber gets `booking_forwarded` and the old one `booking_removed`; the same barber gets `booking_moved` |
+| `POST /api/clerk/bookings/:id/decline` | `{ reason? }` (max 120). `requested` to `declined`; customer alerted with the reason, barber never knew |
+| `POST /api/clerk/bookings/:id/cancel` | `{ reason? }`. `requested` or `confirmed` to `cancelled`; customer `booking_cancelled_by_shop`; barber `booking_removed` only if it was confirmed |
+
+#### Clerk control over barbers
+| route | what it does |
+|---|---|
+| `GET /api/clerk/barbers` | each active barber: `id, display_name, avg_cut_min, buffer_min, is_walkin_chair, hours[], time_off[], permissions {profile, portfolio, hours}` |
+| `PUT /api/clerk/barbers/:id/settings` | `{ avg_cut_min? (10-120), buffer_min? (0-30) }` |
+| `PUT /api/clerk/barbers/:id/hours` | `{ hours: [{ weekday, start_min, end_min }] }` replaces the whole week |
+| `POST /api/clerk/barbers/:id/time-off` | `{ date, reason? }` 201 with `open_bookings_that_day` (existing bookings are not cancelled) |
+| `DELETE /api/clerk/barbers/:id/time-off/:tid` | reopen the day; 404 if not this barber's |
+
+#### GET /api/clerk/history?limit=
+`limit` 1-500 (default 200). `{ "history": [ { id, at (ISO), actor_name, action, barber_id, booking_id, summary } ] }`, newest first. Written for: customer bookings and cancels, every clerk booking action, barber schedule changes, a barber's own profile/photo edits, queue actions (walk-ins, Next, status moves), admin account/permission/settings/service changes.
+
+---
+
 ### Admin (role `admin`)
 
 #### GET /api/admin/staff, POST /api/admin/staff, PUT /api/admin/staff/:id
@@ -264,7 +291,10 @@ PUT changes `name`, `phone`, `active`, or `password` (a reset: ends all that acc
 `kind`: `avg`, `avg_plus` (barber average + `minutes`) or `fixed` (`minutes`, at least 5). Editing a service affects new bookings only: existing bookings keep their price and duration. Set `active: false` to hide one instead of deleting it.
 
 #### GET /api/admin/settings, PUT /api/admin/settings
-Allowed keys: `shop_name`, `address`, `phone`, `booking_window_days` (1-180), `arrive_early_min` (0-60). Any other key is 400.
+Allowed keys: `shop_name`, `address`, `phone`, `booking_window_days` (1-180), `arrive_early_min` (0-60), `booking_mode` (`clerk` default, or `auto`). With `auto` a new public booking is `confirmed` at once and both customer and barber are alerted; with `clerk` it waits in Incoming. Switching does not change bookings already waiting. Any other key is 400.
+
+#### PUT /api/admin/barbers/:id/permissions
+`{ can_edit_profile?, can_edit_portfolio?, can_edit_hours? }` (booleans, at least one) returns `{ barber: { id, permissions } }`. Takes effect on the barber's next request. `GET /api/admin/staff` shows `barber.permissions`. Switching an account off (`PUT /api/admin/staff/:id {active:false}`) signs that person out at once.
 
 #### PUT /api/admin/barbers/:id/walkin-chair
 `{ "enabled": true }` makes this barber the walk-in chair and removes the flag from whoever had it (only one chair can be the walk-in chair). 409 `has_open_bookings` if they have upcoming `requested`/`confirmed` bookings. `{ "enabled": false }` turns the flag off.
@@ -276,8 +306,19 @@ Any signed-in staff member. Use `new EventSource('/api/events')` (same-origin co
 
 | event | data | when |
 |---|---|---|
-| `booking_requested` | `{ "booking_id", "barber_id", "date", "start_min" }` | a customer booked |
+| `booking_requested` | `{ "booking_id", "barber_id", "date", "start_min" }` | a customer booked and it waits for the clerk (clerk and admin only, never the barber) |
+| `booking_forwarded` | same | the clerk confirmed, moved or created a booking, or auto mode confirmed it; the barber concerned hears it too |
 | `booking_updated` | `{ "booking_id", "barber_id", "status" }` | confirmed, declined, cancelled, in chair, done, no show |
 | `queue_changed` | `{ "barber_id", "date"? }` | anything that changes a queue, a profile or the walk-in chair |
 
-A barber only receives events about their own bookings and chair; clerks and admins receive all events.
+A barber only receives events about bookings the clerk has settled for him and about his own chair; clerks and admins receive all events.
+
+## Backup and restore (admin only)
+
+| Method and path | What it does |
+|---|---|
+| `GET /api/admin/backup` | Streams `barber-backup-YYYY-MM-DD.jsonl.gz`: every table's rows plus the uploaded photos. Writes a history line (`backup_download`). |
+| `GET /api/admin/backup/status` | `{last_backup_at, days_since, due, remind_after_days}`. `due` is true when there is no backup yet or the last is 7+ days old. |
+| `POST /api/admin/restore` | Body: the raw backup file (any content type, up to 300 MB). **Replaces everything** in one transaction; a bad file changes nothing (400). Returns `{ok, counts, files}`. Writes `backup_restore`. |
+
+File format (version 1): gzip of JSON lines. Line 1 `{"t":"meta","app":"barber","format":1,...}`; then `{"t":"row","table":...,"row":{...}}` parents first; then `{"t":"file","name":...,"b64":...}` per photo. A backup from an older schema restores (missing columns take their defaults); one from a newer format is refused. Add any new table to `TABLES` in `src/services/backup.js`; a test fails if you forget.

@@ -35,10 +35,15 @@ describe('alerts', () => {
   const vars = { customer: 'Ama', service: 'Haircut', date: '2030-01-08', time: '9:00 AM', name: 'Ama', barber: 'Kojo', arrive_by: '8:55 AM' };
 
   it('renders every template', () => {
-    for (const t of ['booking_requested', 'booking_confirmed', 'booking_declined', 'you_are_next', 'booking_cancelled']) {
+    for (const t of ['booking_requested', 'booking_confirmed', 'booking_declined', 'you_are_next', 'booking_cancelled', 'booking_forwarded', 'booking_rescheduled', 'booking_removed', 'booking_moved', 'booking_cancelled_by_shop']) {
       assert.ok(renderTemplate(t, { ...vars, shop: 'S' }).length > 10);
     }
     assert.throws(() => renderTemplate('nope'));
+  });
+
+  it('declined text carries the reason only when there is one', () => {
+    assert.match(renderTemplate('booking_declined', { ...vars, reason: 'Fully booked' }), /Reason: Fully booked/);
+    assert.doesNotMatch(renderTemplate('booking_declined', vars), /Reason/);
   });
 
   it('console provider logs sent / skipped', async () => {

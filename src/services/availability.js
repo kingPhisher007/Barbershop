@@ -11,14 +11,15 @@ export function priceAndDuration(service, barber) {
 /**
  * Load everything the slot engine needs for one barber/date and compute slots.
  * `db` is a pool or a client (use the client inside a transaction).
+ * `excludeBookingId`: ignore that booking when looking for clashes (moving a booking must not clash with itself).
  */
-export async function slotsFor(db, barber, durationMin, date, now = new Date()) {
+export async function slotsFor(db, barber, durationMin, date, now = new Date(), { excludeBookingId = null } = {}) {
   const [hours, timeOff, bookings, walkins] = await Promise.all([
     db.query('SELECT weekday, start_min, end_min FROM working_hours WHERE barber_id=$1', [barber.id]),
     db.query('SELECT date FROM time_off WHERE barber_id=$1 AND date=$2', [barber.id, date]),
     db.query(
-      'SELECT start_min, duration_min FROM bookings WHERE barber_id=$1 AND date=$2 AND status = ANY($3)',
-      [barber.id, date, BLOCKING_STATUSES],
+      'SELECT start_min, duration_min FROM bookings WHERE barber_id=$1 AND date=$2 AND status = ANY($3) AND ($4::int IS NULL OR id <> $4)',
+      [barber.id, date, BLOCKING_STATUSES, excludeBookingId],
     ),
     // A walk-in currently in the chair occupies [called_at, called_at + avg cut).
     date === todayStr(now)

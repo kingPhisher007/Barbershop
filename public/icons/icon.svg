@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <clipPath id="body"><rect x="196" y="132" width="120" height="248" rx="6"/></clipPath>
+    <pattern id="stripes" width="84" height="84" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+      <rect width="84" height="84" fill="#F2EBDD"/><rect width="28" height="84" fill="#8C2A22"/><rect x="56" width="28" height="84" fill="#1F3A5F"/>
+    </pattern>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#0B0A09"/>
+  <rect x="196" y="132" width="120" height="248" rx="6" fill="url(#stripes)" clip-path="url(#body)"/>
+  <rect x="186" y="104" width="140" height="34" rx="14" fill="#C9A24B"/>
+  <rect x="186" y="374" width="140" height="34" rx="14" fill="#C9A24B"/>
+  <circle cx="256" cy="86" r="16" fill="#C9A24B"/>
+</svg>

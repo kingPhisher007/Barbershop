@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0B0A09">
+  <meta name="color-scheme" content="dark">
+  <title>You are offline</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0B0A09; color: #F2EBDD; font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+    main { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; gap: 18px; padding: 24px max(24px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); max-width: 520px; margin: 0 auto; }
+    .pole { height: 8px; background: repeating-linear-gradient(-45deg, #8C2A22 0 14px, #F2EBDD 14px 28px, #1F3A5F 28px 42px); }
+    h1 { margin: 0; font-size: 40px; line-height: 1.05; text-transform: uppercase; letter-spacing: .02em; }
+    p { margin: 0; color: #A8A092; }
+    a { display: inline-flex; align-items: center; justify-content: center; align-self: flex-start; height: 54px; padding: 0 34px; border-radius: 999px; background: #C9A24B; color: #0B0A09; font-weight: 600; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="pole"></div>
+  <main>
+    <h1>You are offline</h1>
+    <p>There is no internet right now, so the shop cannot show its barbers and times. Check your data or Wi-Fi, then try again.</p>
+    <a href="/">Try again</a>
+  </main>
+</body>
+</html>

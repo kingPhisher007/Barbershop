@@ -120,3 +120,21 @@ CREATE TABLE IF NOT EXISTS settings (
 
 -- Bumped on password change/reset; a session token carries the value it was issued under, so older sessions die at once.
 ALTER TABLE staff ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+
+-- History of every change (who did what), shown to clerk and admin.
+CREATE TABLE IF NOT EXISTS audit_log (
+  id             SERIAL PRIMARY KEY,
+  at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  actor_staff_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+  actor_name     TEXT NOT NULL,
+  action         TEXT NOT NULL,
+  barber_id      INTEGER,
+  booking_id     INTEGER,
+  summary        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log (at DESC, id DESC);
+
+-- What a barber may change on his own account. The clerk and admin decide.
+ALTER TABLE barbers ADD COLUMN IF NOT EXISTS can_edit_profile   BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE barbers ADD COLUMN IF NOT EXISTS can_edit_portfolio BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE barbers ADD COLUMN IF NOT EXISTS can_edit_hours     BOOLEAN NOT NULL DEFAULT FALSE;

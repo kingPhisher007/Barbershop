@@ -163,78 +163,34 @@ describe('guards', () => {
 });
 
 describe('barber: bookings', () => {
-  it('lists own bookings for a date, with customer phone', async () => {
-    await book();
+  it('lists own confirmed bookings for a date, with customer phone; requests stay with the clerk', async () => {
+    const mine = await book();
     await book({ barber_id: yaw, start_min: 600 });
-    const r = await as(kojoC, 'GET', `/api/barber/bookings?date=${TUE}`);
+    let r = await as(kojoC, 'GET', `/api/barber/bookings?date=${TUE}`);
     assert.equal(r.status, 200);
+    assert.equal(r.body.bookings.length, 0, 'a request the clerk has not settled is not on his schedule');
+    await as(clerkC, 'POST', `/api/clerk/bookings/${mine.body.booking.id}/confirm`);
+    r = await as(kojoC, 'GET', `/api/barber/bookings?date=${TUE}`);
     assert.equal(r.body.bookings.length, 1);
     assert.equal(r.body.bookings[0].customer.phone, '+233241234567');
-    assert.equal(r.body.bookings[0].status, 'requested');
+    assert.equal(r.body.bookings[0].status, 'confirmed');
     assert.equal((await as(kojoC, 'GET', '/api/barber/bookings?date=2030-02-30')).status, 400);
   });
 
-  it('requests lists every waiting request from today on, across days, for this barber only', async () => {
-    const a = await book({ date: TODAY, start_min: 540 });
-    const b = await book({ date: '2030-01-09', start_min: 540, phone: '0242222222' });
-    await book({ barber_id: yaw, date: TUE, start_min: 540, phone: '0243333333' });
-    await as(kojoC, 'POST', `/api/barber/bookings/${b.body.booking.id}/confirm`); // decided: no longer a request
-    const c = await book({ date: '2030-01-10', start_min: 575 + 35, phone: '0244444444' });
-    const r = await as(kojoC, 'GET', '/api/barber/requests');
-    assert.equal(r.status, 200);
-    assert.deepEqual(r.body.requests.map((x) => x.id), [a.body.booking.id, c.body.booking.id]);
-    assert.equal(r.body.requests[0].customer.phone, '+233241234567');
-    assert.equal((await as(yawC, 'GET', '/api/barber/requests')).body.requests.length, 1);
-    assert.equal((await env.api('GET', '/api/barber/requests')).status, 401);
-    assert.equal((await as(clerkC, 'GET', '/api/barber/requests')).status, 403);
-    env.setNow('2030-01-08T08:00:00Z'); // the request for "today" is now in the past
-    assert.deepEqual((await as(kojoC, 'GET', '/api/barber/requests')).body.requests.map((x) => x.id), [c.body.booking.id]);
-  });
-
-  it('confirm alerts the customer; a second decision is a 409', async () => {
+  it('a barber can no longer confirm, decline or list requests', async () => {
     const b = await book();
-    const id = b.body.booking.id;
-    const c = await as(kojoC, 'POST', `/api/barber/bookings/${id}/confirm`);
-    assert.equal(c.status, 200);
-    assert.equal(c.body.booking.status, 'confirmed');
-    const log = await alertsFor('booking_confirmed');
-    assert.equal(log.length, 1);
-    assert.equal(log[0].to_phone, '+233241234567');
-    const again = await as(kojoC, 'POST', `/api/barber/bookings/${id}/decline`);
-    assert.equal(again.status, 409);
-    assert.equal(again.body.error.code, 'invalid_state');
-  });
-
-  it('decline frees the slot and alerts the customer', async () => {
-    const b = await book();
-    assert.equal((await as(kojoC, 'POST', `/api/barber/bookings/${b.body.booking.id}/decline`)).status, 200);
-    assert.equal((await alertsFor('booking_declined')).length, 1);
-    assert.equal((await book()).status, 201, 'same slot can be booked again');
-  });
-
-  it('a barber cannot see or touch another barber\'s booking (looks like 404)', async () => {
-    const b = await book(); // kojo's
-    const id = b.body.booking.id;
-    assert.equal((await as(yawC, 'POST', `/api/barber/bookings/${id}/confirm`)).status, 404);
-    assert.equal((await as(yawC, 'POST', `/api/barber/bookings/${id}/decline`)).status, 404);
-    const st = await env.pool.query('SELECT status FROM bookings WHERE id=$1', [id]);
+    assert.equal((await as(kojoC, 'POST', `/api/barber/bookings/${b.body.booking.id}/confirm`)).status, 404);
+    assert.equal((await as(kojoC, 'POST', `/api/barber/bookings/${b.body.booking.id}/decline`)).status, 404);
+    assert.equal((await as(kojoC, 'GET', '/api/barber/requests')).status, 404);
+    const st = await env.pool.query('SELECT status FROM bookings WHERE id=$1', [b.body.booking.id]);
     assert.equal(st.rows[0].status, 'requested');
-    assert.equal((await as(yawC, 'GET', `/api/barber/bookings?date=${TUE}`)).body.bookings.length, 0);
-    assert.equal((await as(kojoC, 'POST', '/api/barber/bookings/abc/confirm')).status, 400);
-  });
-
-  it('concurrent confirm and decline: exactly one wins', async () => {
-    const b = await book();
-    const id = b.body.booking.id;
-    const rs = await Promise.all([
-      as(kojoC, 'POST', `/api/barber/bookings/${id}/confirm`),
-      as(kojoC, 'POST', `/api/barber/bookings/${id}/decline`),
-    ]);
-    assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409]);
   });
 });
 
 describe('barber: profile, hours, time off', () => {
+  // Editing hours and time off is a permission the clerk/admin hand out; these tests prove the editing itself.
+  before(() => env.pool.query('UPDATE barbers SET can_edit_hours=TRUE'));
+  after(() => env.pool.query('UPDATE barbers SET can_edit_hours=FALSE'));
   it('updates profile fields and validates them', async () => {
     const ok = await as(kojoC, 'PUT', '/api/barber/profile', { bio: 'Ten years of fades.', avg_cut_min: 45, buffer_min: 10 });
     assert.equal(ok.status, 200);
@@ -335,7 +291,7 @@ describe('clerk: board, walk-ins, next', () => {
   async function confirmedToday(name, phone, start_min, barber_id = kojo, cookie = kojoC) {
     const b = await book({ date: TODAY, start_min, name, phone, barber_id });
     assert.equal(b.status, 201, JSON.stringify(b.body));
-    assert.equal((await as(cookie, 'POST', `/api/barber/bookings/${b.body.booking.id}/confirm`)).status, 200);
+    assert.equal((await as(clerkC, 'POST', `/api/clerk/bookings/${b.body.booking.id}/confirm`)).status, 200);
     return b.body.booking.id;
   }
 
@@ -452,7 +408,7 @@ describe('clerk: board, walk-ins, next', () => {
     assert.equal((await set(99999, 'done')).status, 404);
     // a booking for tomorrow cannot be put in the chair today
     const t = await book({ date: TUE, start_min: 610, phone: '0245555555' });
-    await as(kojoC, 'POST', `/api/barber/bookings/${t.body.booking.id}/confirm`);
+    await as(clerkC, 'POST', `/api/clerk/bookings/${t.body.booking.id}/confirm`);
     assert.equal((await set(t.body.booking.id, 'in_chair')).status, 409);
   });
 
@@ -472,7 +428,7 @@ describe('clerk: board, walk-ins, next', () => {
   it('the customer\'s public booking page reflects the live queue', async () => {
     await confirmedToday('Ama', '0241234567', 540);
     const b = await book({ date: TODAY, start_min: 610, name: 'Kofi', phone: '0242345678' });
-    await as(kojoC, 'POST', `/api/barber/bookings/${b.body.booking.id}/confirm`);
+    await as(clerkC, 'POST', `/api/clerk/bookings/${b.body.booking.id}/confirm`);
     await as(clerkC, 'POST', `/api/clerk/barbers/${kojo}/next`); // Ama now in chair
     const view = await env.api('GET', `/api/bookings/${b.body.manage_token}`);
     assert.equal(view.body.booking.ahead, 1);
@@ -545,6 +501,7 @@ describe('admin', () => {
 
   it('services: create, edit, hide; bookings keep their price snapshot', async () => {
     const b = await book();
+    await as(clerkC, 'POST', `/api/clerk/bookings/${b.body.booking.id}/confirm`); // only confirmed bookings are on the barber's schedule
     const created = await as(adminC, 'POST', '/api/admin/services', { name: 'Shave', kind: 'fixed', minutes: 25, price_pesewas: 3500 });
     assert.equal(created.status, 201);
     assert.equal(created.body.service.price_label, 'GH₵35.00');
@@ -585,7 +542,7 @@ describe('admin', () => {
     const refused = await as(adminC, 'PUT', `/api/admin/barbers/${kojo}/walkin-chair`, { enabled: true });
     assert.equal(refused.status, 409);
     assert.equal(refused.body.error.code, 'has_open_bookings');
-    await as(kojoC, 'POST', `/api/barber/bookings/${busy.body.booking.id}/decline`);
+    await as(clerkC, 'POST', `/api/clerk/bookings/${busy.body.booking.id}/decline`);
     assert.equal((await as(adminC, 'PUT', `/api/admin/barbers/${yaw}/walkin-chair`, { enabled: true })).status, 200);
     const flags = await env.pool.query('SELECT id FROM barbers WHERE is_walkin_chair');
     assert.deepEqual(flags.rows.map((r) => r.id), [yaw], 'exactly one chair, Sam lost the flag');
@@ -629,14 +586,17 @@ describe('live events (SSE)', () => {
     return { get text() { return text; }, waitFor, stop: async () => { ac.abort(); await pump; } };
   }
 
-  it('pushes booking_requested to the barber concerned and the clerk, never to another barber', async () => {
+  it('a new request reaches the clerk only; confirming it tells the barber concerned, never another barber', async () => {
     const [k, y, c] = [await listen(kojoC), await listen(yawC), await listen(clerkC)];
     try {
-      await book(); // for kojo
-      assert.ok(await k.waitFor('event: booking_requested'), 'kojo is told');
+      const b = await book(); // for kojo
       assert.ok(await c.waitFor('event: booking_requested'), 'clerk is told');
       await new Promise((r) => setTimeout(r, 150));
-      assert.equal(y.text.includes('booking_requested'), false, 'yaw hears nothing about kojo');
+      assert.equal(k.text.includes('booking_requested'), false, 'kojo does not hear about a request');
+      await as(clerkC, 'POST', `/api/clerk/bookings/${b.body.booking.id}/confirm`);
+      assert.ok(await k.waitFor('event: booking_forwarded'), 'kojo is told once the clerk confirms');
+      await new Promise((r) => setTimeout(r, 150));
+      assert.equal(y.text.includes('booking_forwarded'), false, 'yaw hears nothing about kojo');
       assert.match(k.text, /"booking_id"/);
       assert.equal(k.text.includes('Ama'), false, 'events carry ids, not customer details');
     } finally {
@@ -648,7 +608,7 @@ describe('live events (SSE)', () => {
     const k = await listen(kojoC);
     try {
       const b = await book({ date: TODAY, start_min: 540 });
-      await as(kojoC, 'POST', `/api/barber/bookings/${b.body.booking.id}/confirm`);
+      await as(clerkC, 'POST', `/api/clerk/bookings/${b.body.booking.id}/confirm`);
       await as(clerkC, 'POST', `/api/clerk/barbers/${kojo}/next`);
       assert.ok(await k.waitFor('event: queue_changed'));
       assert.ok(await k.waitFor('"status":"in_chair"'));

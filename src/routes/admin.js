@@ -1,8 +1,13 @@
 import bcrypt from 'bcryptjs';
-import { Router } from 'express';
+import express, { Router } from 'express';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { createGzip } from 'node:zlib';
 import { withTx } from '../db.js';
 import { badRequest, conflict, notFound } from '../middleware/errors.js';
 import * as V from '../middleware/validate.js';
+import { actorOf, recordAudit } from '../services/audit.js';
+import { backupLines, backupStatus, restoreBackup } from '../services/backup.js';
 import { getAllSettings } from '../services/catalog.js';
 import { MIN_PASSWORD_LENGTH } from './auth.js';
 import { fmtPrice, initials, todayStr } from '../util/dates.js';
@@ -17,16 +22,23 @@ const SETTING_RULES = {
   phone: (v) => V.phone(v, 'phone'),
   booking_window_days: (v) => V.int(v, 'booking_window_days', { min: 1, max: 180 }),
   arrive_early_min: (v) => V.int(v, 'arrive_early_min', { min: 0, max: 60 }),
+  booking_mode: (v) => V.oneOf(v, 'booking_mode', ['clerk', 'auto']),
 };
 
 const staffView = (s) => ({
   id: s.id, login: s.login, name: s.name, role: s.role, phone: s.phone, active: s.active,
-  barber: s.barber_id ? { id: s.barber_id, display_name: s.display_name, is_walkin_chair: s.is_walkin_chair, avg_cut_min: s.avg_cut_min, active: s.barber_active } : null,
+  barber: s.barber_id
+    ? {
+        id: s.barber_id, display_name: s.display_name, is_walkin_chair: s.is_walkin_chair, avg_cut_min: s.avg_cut_min, active: s.barber_active,
+        permissions: { profile: s.can_edit_profile, portfolio: s.can_edit_portfolio, hours: s.can_edit_hours },
+      }
+    : null,
 });
 
 const STAFF_SELECT = `
   SELECT s.id, s.login, s.name, s.role, s.phone, s.active,
-         b.id AS barber_id, b.display_name, b.is_walkin_chair, b.avg_cut_min, b.active AS barber_active
+         b.id AS barber_id, b.display_name, b.is_walkin_chair, b.avg_cut_min, b.active AS barber_active,
+         b.can_edit_profile, b.can_edit_portfolio, b.can_edit_hours
     FROM staff s LEFT JOIN barbers b ON b.staff_id = s.id`;
 
 const serviceView = (s) => ({
@@ -98,6 +110,7 @@ export function createAdminRouter(ctx) {
           [ins.rows[0].id, barberFields.display_name, barberFields.specialty, barberFields.bio, barberFields.avg_cut_min, barberFields.buffer_min, phone, sort],
         );
       }
+      await recordAudit(db, actorOf(req.user), { action: 'staff_created', summary: `${req.user.name} created the ${role} account for ${name}` });
       return ins.rows[0].id;
     });
     const q = await pool.query(`${STAFF_SELECT} WHERE s.id=$1`, [staffId]);
@@ -123,7 +136,7 @@ export function createAdminRouter(ctx) {
 
     let barberId = null;
     await withTx(pool, async (db) => {
-      const cur = await db.query('SELECT id, role, active FROM staff WHERE id=$1 FOR UPDATE', [id]);
+      const cur = await db.query('SELECT id, role, active, name FROM staff WHERE id=$1 FOR UPDATE', [id]);
       if (!cur.rowCount) throw notFound('Staff member not found');
       if (sets.active === false && cur.rows[0].role === 'admin' && cur.rows[0].active) {
         const others = await db.query("SELECT count(*) AS n FROM staff WHERE role='admin' AND active AND id<>$1", [id]);
@@ -145,6 +158,14 @@ export function createAdminRouter(ctx) {
         }
         if (sets.phone !== undefined) await db.query('UPDATE barbers SET public_phone=$2 WHERE id=$1', [barberId, sets.phone]);
       }
+      const who = cur.rows[0].name;
+      const actor = actorOf(req.user);
+      const note = (action, summary) => recordAudit(db, actor, { action, barberId, summary });
+      if (sets.active !== undefined && sets.active !== cur.rows[0].active) {
+        await note(sets.active ? 'account_switched_on' : 'account_switched_off', `${req.user.name} switched ${who}'s account ${sets.active ? 'on' : 'off'}`);
+      }
+      if (sets.password_hash) await note('staff_password_reset', `${req.user.name} reset ${who}'s password`);
+      if (sets.name !== undefined || sets.phone !== undefined) await note('staff_updated', `${req.user.name} updated ${who}'s details`);
     });
     if (barberId) events.publish('queue_changed', { barber_id: barberId }, { barberId });
     const q = await pool.query(`${STAFF_SELECT} WHERE s.id=$1`, [id]);
@@ -166,6 +187,7 @@ export function createAdminRouter(ctx) {
       'INSERT INTO services (name, kind, minutes, price_pesewas, active) VALUES ($1,$2,$3,$4,$5) RETURNING *',
       [s.name, s.kind, s.minutes, s.price_pesewas, s.active ?? true],
     );
+    await recordAudit(pool, actorOf(req.user), { action: 'service_created', summary: `${req.user.name} added the service ${s.name}` });
     res.status(201).json({ service: serviceView(ins.rows[0]) });
   });
 
@@ -183,6 +205,7 @@ export function createAdminRouter(ctx) {
     if (merged.kind === 'fixed' && merged.minutes < 5) throw badRequest('A fixed service needs minutes of at least 5', 'minutes');
     const assignments = keys.map((k, i) => `${k}=$${i + 2}`).join(', ');
     const up = await pool.query(`UPDATE services SET ${assignments} WHERE id=$1 RETURNING *`, [id, ...keys.map((k) => s[k])]);
+    await recordAudit(pool, actorOf(req.user), { action: 'service_changed', summary: `${req.user.name} changed the service ${up.rows[0].name} (${keys.join(', ')})` });
     res.json({ service: serviceView(up.rows[0]) });
   });
 
@@ -203,8 +226,36 @@ export function createAdminRouter(ctx) {
           [k, JSON.stringify(v)],
         );
       }
+      const said = entries.map(([k, v]) => (k === 'booking_mode'
+        ? `booking mode to ${v === 'auto' ? 'auto (requests confirm at once)' : 'clerk (the clerk confirms requests)'}`
+        : `${k.replace(/_/g, ' ')} to ${v}`));
+      await recordAudit(db, actorOf(req.user), { action: 'settings_changed', summary: `${req.user.name} set ${said.join(', ')}` });
     });
     res.json({ settings: await getAllSettings(pool) });
+  });
+
+  // ---- what a barber may edit on his own account ----
+  const FLAGS = { can_edit_profile: 'profile', can_edit_portfolio: 'photos', can_edit_hours: 'hours and time off' };
+  r.put('/barbers/:id/permissions', async (req, res) => {
+    const id = V.id(req.params.id, 'id');
+    const b = V.bodyObject(req);
+    V.onlyKeys(b, Object.keys(FLAGS));
+    const sets = Object.fromEntries(Object.keys(b).map((k) => [k, V.bool(b[k], k)]));
+    const keys = Object.keys(sets);
+    if (!keys.length) throw badRequest('Provide at least one permission');
+    const row = await withTx(pool, async (db) => {
+      const cur = await db.query('SELECT id, display_name FROM barbers WHERE id=$1 FOR UPDATE', [id]);
+      if (!cur.rowCount) throw notFound('Barber not found');
+      // Column names come from the FLAGS whitelist above (V.onlyKeys), never from free input.
+      const assignments = keys.map((k, i) => `${k}=$${i + 2}`).join(', ');
+      const up = await db.query(`UPDATE barbers SET ${assignments} WHERE id=$1 RETURNING can_edit_profile, can_edit_portfolio, can_edit_hours`, [id, ...keys.map((k) => sets[k])]);
+      const said = keys.map((k) => `${sets[k] ? 'allowed' : 'stopped'} ${FLAGS[k]}`).join(', ');
+      await recordAudit(db, actorOf(req.user), {
+        action: 'barber_permissions_changed', barberId: id, summary: `${req.user.name} ${said} for ${cur.rows[0].display_name}`,
+      });
+      return up.rows[0];
+    });
+    res.json({ barber: { id, permissions: { profile: row.can_edit_profile, portfolio: row.can_edit_portfolio, hours: row.can_edit_hours } } });
   });
 
   // ---- walk-in chair ----
@@ -232,6 +283,32 @@ export function createAdminRouter(ctx) {
     });
     events.publish('queue_changed', { barber_id: id }, { barberId: id });
     res.json({ barber: { id, display_name: out.display_name, initials: initials(out.display_name), is_walkin_chair: enabled } });
+  });
+
+  // ---- backup and restore (whole shop: database rows + photos, one .jsonl.gz file) ----
+  r.get('/backup/status', async (req, res) => {
+    res.json(await backupStatus(pool));
+  });
+
+  r.get('/backup', async (req, res) => {
+    const now = ctx.now ? ctx.now() : new Date();
+    await recordAudit(pool, actorOf(req.user), { action: 'backup_download', summary: `${req.user.name} downloaded a backup` });
+    res.set({
+      'content-type': 'application/gzip',
+      'content-disposition': `attachment; filename="barber-backup-${now.toISOString().slice(0, 10)}.jsonl.gz"`,
+      'cache-control': 'no-store',
+    });
+    await pipeline(Readable.from(backupLines(pool, config, now)), createGzip(), res);
+  });
+
+  r.post('/restore', express.raw({ type: () => true, limit: '300mb' }), async (req, res) => {
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw badRequest('Choose a backup file to restore');
+    const out = await restoreBackup(pool, config, req.body);
+    const still = await pool.query('SELECT 1 FROM staff WHERE id=$1', [req.user.id]);
+    await recordAudit(pool, { id: still.rowCount ? req.user.id : null, name: req.user.name }, {
+      action: 'backup_restore', summary: `${req.user.name} restored a backup (${out.counts.bookings} bookings, ${out.counts.staff} staff, ${out.files} photos)`,
+    });
+    res.json({ ok: true, ...out });
   });
 
   return r;

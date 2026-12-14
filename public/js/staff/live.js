@@ -28,7 +28,7 @@ export function connectLive(onChange, { pollMs = 60000 } = {}) {
       show('live');
     };
     es.onerror = () => show(es.readyState === EventSource.CLOSED ? 'offline' : 'connecting');
-    for (const name of ['booking_requested', 'booking_updated', 'queue_changed']) {
+    for (const name of ['booking_requested', 'booking_forwarded', 'booking_updated', 'queue_changed']) {
       es.addEventListener(name, (ev) => {
         let data = {};
         try { data = JSON.parse(ev.data); } catch { /* ignore malformed */ }

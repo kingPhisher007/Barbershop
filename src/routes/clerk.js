@@ -3,6 +3,9 @@ import { withTx } from '../db.js';
 import { badRequest, conflict, notFound } from '../middleware/errors.js';
 import * as V from '../middleware/validate.js';
 import { getSetting } from '../services/catalog.js';
+import { createClerkBarbersRouter } from './clerk-barbers.js';
+import { createClerkBookingsRouter } from './clerk-bookings.js';
+import { actorOf, listAudit, recordAudit } from '../services/audit.js';
 import { getQueue } from '../services/queue.js';
 import { fmtTime, todayStr } from '../util/dates.js';
 
@@ -23,6 +26,8 @@ async function lockActiveBarber(db, barberId) {
 export function createClerkRouter(ctx) {
   const { pool, alerts, events } = ctx;
   const r = Router();
+  r.use(createClerkBookingsRouter(ctx));
+  r.use(createClerkBarbersRouter(ctx));
 
   async function queueView(db, barber, date) {
     const q = await getQueue(db, barber.id, date);
@@ -40,6 +45,11 @@ export function createClerkRouter(ctx) {
     if (extra) events.publish('booking_updated', { barber_id: barberId, ...extra }, { barberId });
     events.publish('queue_changed', { barber_id: barberId, date }, { barberId });
   };
+
+  r.get('/history', async (req, res) => {
+    const limit = V.int(req.query.limit ?? 200, 'limit', { min: 1, max: 500 });
+    res.json({ history: await listAudit(pool, { limit }) });
+  });
 
   r.get('/board', async (req, res) => {
     const date = req.query.date === undefined ? todayStr(ctx.now()) : V.date(req.query.date, 'date');
@@ -67,6 +77,9 @@ export function createClerkRouter(ctx) {
         'INSERT INTO walkins (name, phone, barber_id, date, created_at) VALUES ($1,$2,$3,$4,$5) RETURNING id',
         [name, phone, barber.id, today, ctx.now()],
       );
+      await recordAudit(db, actorOf(req.user), {
+        action: 'walkin_added', barberId: barber.id, summary: `${req.user.name} added walk-in ${name} to ${barber.display_name}'s queue`,
+      });
       return { barber, id: ins.rows[0].id };
     });
     announce(out.barber.id, today);
@@ -116,6 +129,10 @@ export function createClerkRouter(ctx) {
       } else if (promoted) {
         await db.query("UPDATE walkins SET status='in_chair', called_at=$2 WHERE id=$1", [promoted.id, now]);
       }
+      const said = [completed.length && `finished ${completed.map((e) => e.name).join(', ')}`, promoted ? `now ${promoted.name}` : 'chair now empty'].filter(Boolean).join(', ');
+      await recordAudit(db, actorOf(req.user), {
+        action: 'queue_next', barberId: barber.id, summary: `${req.user.name} pressed Next for ${barber.display_name}: ${said}`,
+      });
       return { barber, completed, promoted: promoted ?? null, after: after ?? null };
     });
 
@@ -149,7 +166,10 @@ export function createClerkRouter(ctx) {
 
     const row = await withTx(pool, async (db) => {
       await lockActiveBarber(db, first.rows[0].barber_id); // same order as /next: barber row first
-      const q = await db.query('SELECT id, status, date, barber_id FROM bookings WHERE id=$1 FOR UPDATE', [id]);
+      const q = await db.query(
+        'SELECT b.id, b.status, b.date, b.barber_id, c.name AS customer_name FROM bookings b JOIN customers c ON c.id=b.customer_id WHERE b.id=$1 FOR UPDATE OF b',
+        [id],
+      );
       const cur = q.rows[0];
       if (!cur) throw notFound('Booking not found');
       if (!BOOKING_MOVES[status].includes(cur.status)) throw conflict('invalid_state', `A booking that is ${cur.status} cannot be set to ${status}`);
@@ -159,6 +179,9 @@ export function createClerkRouter(ctx) {
         if (busy.in_chair.length) throw conflict('chair_occupied', 'Someone is already in this chair; press next or finish them first');
       }
       await db.query('UPDATE bookings SET status=$1, updated_at=now() WHERE id=$2', [status, id]);
+      await recordAudit(db, actorOf(req.user), {
+        action: 'booking_status', barberId: cur.barber_id, bookingId: id, summary: `${req.user.name} set ${cur.customer_name}'s booking to ${status.replace('_', ' ')}`,
+      });
       return { ...cur, status };
     });
     announce(row.barber_id, row.date, { booking_id: row.id, status });
@@ -177,11 +200,14 @@ export function createClerkRouter(ctx) {
         if (e.status === 404) return null; // barber deactivated since: still let the clerk close the walk-in
         throw e;
       });
-      const q = await db.query('SELECT id, status, date, barber_id FROM walkins WHERE id=$1 FOR UPDATE', [id]);
+      const q = await db.query('SELECT id, status, date, barber_id, name FROM walkins WHERE id=$1 FOR UPDATE', [id]);
       const cur = q.rows[0];
       if (!cur) throw notFound('Walk-in not found');
       if (!WALKIN_MOVES[status].includes(cur.status)) throw conflict('invalid_state', `A walk-in that is ${cur.status} cannot be set to ${status}`);
       await db.query('UPDATE walkins SET status=$1 WHERE id=$2', [status, id]);
+      await recordAudit(db, actorOf(req.user), {
+        action: 'walkin_status', barberId: cur.barber_id, summary: `${req.user.name} marked walk-in ${cur.name} as ${status}`,
+      });
       return { ...cur, status };
     });
     announce(row.barber_id, row.date);

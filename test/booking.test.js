@@ -195,16 +195,15 @@ describe('POST /api/bookings', () => {
     const c = await env.pool.query('SELECT name, phone FROM customers');
     assert.deepEqual(c.rows, [{ name: 'Ama Owusu', phone: '+233241234567' }]);
 
-    const log = await env.pool.query("SELECT * FROM alerts_log WHERE template='booking_requested'");
-    assert.equal(log.rowCount, 1);
-    assert.equal(log.rows[0].to_phone, '+233200000001'); // Kojo's phone
-    assert.equal(log.rows[0].status, 'sent');
-    assert.match(log.rows[0].payload.text, /Ama Owusu/);
+    // The clerk decides first: the barber is not alerted, and the live event reaches clerk/admin only.
+    const log = await env.pool.query("SELECT * FROM alerts_log WHERE template IN ('booking_requested','booking_forwarded')");
+    assert.equal(log.rowCount, 0);
 
     const ev = published.find((p) => p.type === 'booking_requested');
     assert.ok(ev);
-    assert.equal(ev.opts.barberId, kojo);
+    assert.equal(ev.opts.barberId, null);
     assert.equal(ev.data.booking_id, b.id);
+    assert.equal(ev.data.barber_id, kojo);
   });
 
   it('snapshots price and duration; avg_plus uses barber avg + extra', async () => {
@@ -403,7 +402,7 @@ describe('GET /api/bookings/:token and cancel', () => {
     assert.equal((await env.api('POST', `/api/bookings/${'a'.repeat(64)}/cancel`)).status, 404);
   });
 
-  it('cancel: status cancelled, barber alerted, live event, second cancel is 409', async () => {
+  it('cancel: status cancelled, barber not alerted about a request he never saw, second cancel is 409', async () => {
     const b = await book();
     const t = b.body.manage_token;
     const c = await env.api('POST', `/api/bookings/${t}/cancel`);
@@ -411,7 +410,7 @@ describe('GET /api/bookings/:token and cancel', () => {
     assert.equal(c.body.booking.status, 'cancelled');
     assert.equal((await env.api('GET', `/api/bookings/${t}`)).body.booking.status, 'cancelled');
     const log = await env.pool.query("SELECT to_phone FROM alerts_log WHERE template='booking_cancelled'");
-    assert.deepEqual(log.rows, [{ to_phone: '+233200000001' }]);
+    assert.deepEqual(log.rows, []);
     const again = await env.api('POST', `/api/bookings/${t}/cancel`);
     assert.equal(again.status, 409);
     assert.equal(again.body.error.code, 'invalid_state');

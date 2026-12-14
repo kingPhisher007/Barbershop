@@ -1,7 +1,6 @@
 import { fill, h } from '../dom.js';
 import { longDate, todayStr } from '../format.js';
 import { staff } from './api.js';
-import { connectLive } from './live.js';
 import { busy, confirmButton, field, telHref, toast } from './ui.js';
 
 const ordinal = (n) => {
@@ -11,8 +10,8 @@ const ordinal = (n) => {
 };
 const firstName = (s) => String(s).split(' ')[0];
 
-export async function clerkView(root, { setTitle }) {
-  setTitle('Queue');
+/** The live queue board. Returns {refresh, cleanup}; the desk owns the live connection and calls refresh. */
+export async function queuePanel(root) {
   let board = [];
   let busyNext = new Set(); // barber ids with a "next" in flight
   const grid = h('div', { class: 'board' });
@@ -91,7 +90,7 @@ export async function clerkView(root, { setTitle }) {
         h('h2', null, barber.display_name),
         h('div', { class: 'bcard-meta' },
           barber.is_walkin_chair ? h('span', { class: 'badge badge-inline' }, 'Walk-in chair') : h('span', { class: 'muted' }, `Average cut ${barber.avg_cut_min} min`),
-          q.pending_requests > 0 && h('span', { class: 'chip' }, `${q.pending_requests} waiting for ${firstName(barber.display_name)}'s answer`))),
+          q.pending_requests > 0 && h('span', { class: 'chip' }, `${q.pending_requests} request${q.pending_requests === 1 ? '' : 's'} waiting in Incoming`))),
       h('div', { class: `chair${inChair ? ' busy' : ''}` },
         h('small', null, 'In the chair'),
         inChair
@@ -160,17 +159,11 @@ export async function clerkView(root, { setTitle }) {
     }
   }
 
-  fill(root, h('div', { class: 'wrap page clerk' },
+  fill(root, h('div', { class: 'clerk' },
     h('div', { class: 'clerk-head' },
-      h('div', null, h('h1', { class: 'display' }, 'Queue'), h('p', { class: 'muted' }, longDate(todayStr()))),
+      h('div', null, h('h2', { class: 'sec-title' }, 'Queue', h('small', null, longDate(todayStr())))),
       addToggle),
     addBox, grid));
   await load();
-
-  let timer;
-  const stop = connectLive((name) => {
-    clearTimeout(timer); // many events can arrive together; refresh once
-    timer = setTimeout(() => load().catch(() => {}), 150);
-  }, { pollMs: 30000 });
-  return () => { clearTimeout(timer); stop(); };
+  return { refresh: load, cleanup: () => {} };
 }

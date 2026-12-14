@@ -13,6 +13,8 @@ npm run migrate && npm run seed
 npm start                   # http://localhost:3000
 ```
 
+Staff screens at `/staff`: the **clerk desk** (Queue, Incoming, Day, Barbers, History; plus Admin for the admin) and the **barber** screen (read-only schedule, profile, photos). A browser check of these screens is in `test/ui/clerk-control.check.mjs` (needs Playwright; run `PG_BIN=/usr/bin node test/ui/clerk-control.check.mjs`).
+
 `npm run seed` creates the shop settings, services, four barbers (one is the walk-in chair), a clerk and an admin. Passwords come from `SEED_PASSWORD`, or are generated and printed once. Store them: they are not shown again. Seeding is safe to re-run and never resets a password.
 
 Or with Docker: `docker compose up --build` (app + Postgres 16). `render.yaml` describes a Render deployment; set `JWT_SECRET` there. These two files have been written but not yet built or run.
@@ -46,3 +48,21 @@ design/               Design canvas sources (reference only)
 API.md                the contract the front end is built from
 SPEC.md               original backend spec
 ```
+
+## Installing on a phone (PWA)
+
+Both apps can be put on a phone's home screen and open full-screen like a normal app:
+
+- **Customers:** the shop site (`/`). The "Add the app to your home screen" button is in the footer.
+- **Barbers and clerk:** the staff app (`/staff/`). The button is on the Account page. It installs as its own app, "Shop desk", with a brass icon, so it does not mix with the customer one.
+- **iPhone:** there is no install button on iOS; tap Share, then "Add to Home Screen". The footer and Account page say so.
+- It needs **HTTPS** (Render gives you that; `localhost` also works for testing).
+
+What the service worker (`public/sw.js`) does: keeps the page shell, scripts, styles and icons on the phone so the app opens at once, shows `offline.html` if the phone has no internet and the page was never opened before, and keeps barber photos once seen. Everything under `/api/` (bookings, the queue, the live stream) always goes to the network and is never stored.
+
+Things to remember when changing the front end:
+
+- Adding or removing a script file under `public/js/` means updating the `<link rel="modulepreload">` lines in `index.html` / `staff.html` (a test fails until they match) and, for a new entry script, the `PRECACHE` list in `sw.js`.
+- If you change `sw.js` rules, bump `VERSION` at its top; old caches are deleted when the new one activates.
+- Icons are drawn in `scripts/make-icons.mjs` (needs Playwright); run it to regenerate `public/icons/`.
+- Phone-size checks (not part of `npm test`): `node test/ui/mobile.check.mjs` (every screen at 360, 390 and 430 px wide: no sideways scroll, every tap target 44px or more, inputs 16px or more so iOS does not zoom) and `node test/ui/pwa.check.mjs` (service worker, offline, installability, download size). Use `PG_BIN=/usr/bin` on Fedora.

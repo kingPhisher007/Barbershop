@@ -8,11 +8,17 @@ import { createHubtelProvider } from './hubtel.js';
 import { createWhatsappProvider } from './whatsapp.js';
 
 export const TEMPLATES = {
-  // to barber
+  // to barber: the clerk has settled a booking and sent it to him
+  booking_forwarded: (v) => `New booking: ${v.customer} for ${v.service} on ${v.date} at ${v.time}.`,
+  booking_moved: (v) => `${v.customer}'s booking was moved to ${v.date} at ${v.time}.`,
+  booking_removed: (v) => `${v.customer}'s booking on ${v.date} at ${v.time} was moved or cancelled by the shop.`,
+  // no longer sent by the app (the clerk, not the barber, answers requests); kept so old alert-log rows still render
   booking_requested: (v) => `New booking request: ${v.customer} for ${v.service} on ${v.date} at ${v.time}. Open the app to confirm or decline.`,
   // to customer
   booking_confirmed: (v) => `Hi ${v.name}, your booking with ${v.barber} on ${v.date} at ${v.time} is confirmed. Please arrive by ${v.arrive_by}. You pay in the shop after your cut.`,
-  booking_declined: (v) => `Hi ${v.name}, sorry, ${v.barber} cannot take your booking on ${v.date} at ${v.time}. Please pick another time.`,
+  booking_declined: (v) => `Hi ${v.name}, sorry, ${v.barber} cannot take your booking on ${v.date} at ${v.time}. Please pick another time.${v.reason ? ` Reason: ${v.reason}.` : ''}`,
+  booking_rescheduled: (v) => `Hi ${v.name}, your booking has been moved. It is now with ${v.barber} on ${v.date} at ${v.time}. Please arrive by ${v.arrive_by}.`,
+  booking_cancelled_by_shop: (v) => `Hi ${v.name}, sorry, your booking with ${v.barber} on ${v.date} at ${v.time} was cancelled by the shop.${v.reason ? ` Reason: ${v.reason}.` : ''} Please book again.`,
   you_are_next: (v) => `Hi ${v.name}, you're next with ${v.barber} at ${v.shop}. Please come to the shop now.`,
   // to barber when the customer cancels
   booking_cancelled: (v) => `${v.customer} cancelled their booking on ${v.date} at ${v.time}.`,

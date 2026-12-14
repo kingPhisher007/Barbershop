@@ -101,7 +101,7 @@
 .btn.armed, .btn-ghost.armed { border-color: var(--bad); color: var(--bad); }
 
 /* Toasts */
-.toasts { position: fixed; z-index: 10; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 10px; width: min(92vw, 520px); pointer-events: none; }
+.toasts { position: fixed; z-index: 10; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 10px; width: min(92vw, 520px); pointer-events: none; }
 .toast { background: var(--text); color: var(--bg); border-radius: 16px; padding: 14px 18px; font-size: 15px; font-weight: 500; line-height: 1.4; box-shadow: 0 8px 30px rgba(0, 0, 0, .5); }
 .toast.good { border-left: 6px solid #3E8E5E; }
 .toast.bad { background: #3A1612; color: #FFD9D3; border: 1px solid var(--bad); }
@@ -118,3 +118,37 @@
   .login-card, .form-card { padding: 20px; }
   .bcard { padding: 18px; }
 }
+
+/* ---- clerk desk ---- */
+.req-card.calm { border-color: var(--line); background: var(--panel); }
+.req-extra { grid-column: 1 / -1; }
+.req-extra:empty, .inline-slot:empty { display: none; }
+.req-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.inline-form { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
+.inline-form .btn { align-self: flex-start; }
+.sub-title { font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: .05em; text-transform: uppercase; margin: 8px 0 12px; }
+.note { margin-top: 20px; }
+.barber-list { display: flex; flex-direction: column; gap: 14px; }
+.barber-card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 6px 20px; }
+.barber-card > summary { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: baseline; padding: 14px 0; cursor: pointer; font-size: 17px; }
+.barber-card[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 18px; }
+.barber-body { display: flex; flex-direction: column; gap: 10px; padding-bottom: 22px; }
+.barber-body .form-card { background: var(--bg); }
+.history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.history li { display: grid; grid-template-columns: 130px 1fr; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.history time { color: var(--muted); font-size: 13px; padding-top: 2px; }
+.staff-list { display: flex; flex-direction: column; gap: 12px; }
+.staff-row { display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center; padding: 16px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+.staff-row.dim { opacity: .6; }
+.staff-main { display: flex; flex-direction: column; gap: 8px; }
+.flags { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 6px; }
+.check { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+@media (max-width: 640px) {
+  .history li { grid-template-columns: 1fr; gap: 2px; }
+  .req-actions { justify-content: flex-start; }
+}
+
+/* Backup reminder: a dot on the Admin tab and a warm line in the Backup card */
+.tab .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.backup-due { color: var(--text); font-weight: 600; }

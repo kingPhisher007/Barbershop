@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { fill, h } from './dom.js';
 import { hoursLines } from './format.js';
+import { installBox } from './pwa.js';
 import { barberView } from './views/barber.js';
 import { bookView } from './views/book.js';
 import { bookingsView } from './views/bookings.js';
@@ -9,7 +10,7 @@ import { homeView } from './views/home.js';
 import { statusView } from './views/status.js';
 
 const app = document.getElementById('app');
-const state = { shop: null, hours: [], main: null, nav: null, cleanup: null, seq: 0 };
+const state = { shop: null, hours: null, hoursBox: null, main: null, nav: null, cleanup: null, seq: 0 };
 
 const routes = [
   [/^\/$/, homeView],
@@ -40,9 +41,8 @@ function buildShell() {
     link('/book', 'Book now', { class: 'btn btn-small' }));
   state.main = h('main', { id: 'main', tabindex: '-1' });
 
-  const hours = state.hours.length
-    ? state.hours.map((l) => h('div', { class: 'hours-row' }, h('span', null, l.days), h('span', null, l.text)))
-    : h('div', null, 'Ask in the shop');
+  state.hoursBox = h('div', null);
+  drawHours();
 
   fill(app,
     h('div', { class: 'pole' }),
@@ -53,10 +53,18 @@ function buildShell() {
     h('footer', { class: 'site-footer', id: 'contact' },
       h('div', { class: 'wrap footer-grid' },
         h('div', null, h('div', { class: 'brand' }, shop.name), h('p', null, 'Sharp cuts, no waiting. Book your barber and walk in on time.')),
-        h('div', null, h('h3', null, 'Hours'), hours),
+        h('div', null, h('h3', null, 'Hours'), state.hoursBox),
         h('div', null, h('h3', null, 'Visit'), h('p', null, shop.address || 'Ask in the shop')),
-        h('div', null, h('h3', null, 'Contact'), shop.phone ? h('a', { href: `tel:${shop.phone}` }, shop.phone) : h('p', null, 'Ask in the shop'))),
+        h('div', null, h('h3', null, 'Contact'), shop.phone ? h('a', { href: `tel:${shop.phone}` }, shop.phone) : h('p', null, 'Ask in the shop'), installBox('app'))),
       h('div', { class: 'wrap legal' }, `© ${new Date().getFullYear()} ${shop.name}`)));
+}
+
+// Opening hours come from the barbers' own hours and arrive after the page is already showing.
+function drawHours() {
+  if (!state.hoursBox) return;
+  if (state.hours === null) fill(state.hoursBox, h('div', null, 'Loading'));
+  else if (!state.hours.length) fill(state.hoursBox, h('div', null, 'Ask in the shop'));
+  else fill(state.hoursBox, state.hours.map((l) => h('div', { class: 'hours-row' }, h('span', null, l.days), h('span', null, l.text))));
 }
 
 function markNav(path) {
@@ -118,12 +126,10 @@ document.addEventListener('click', (e) => {
 window.addEventListener('popstate', () => route());
 
 async function boot() {
+  let barbers;
   try {
-    state.shop = await api.shop();
-    // Opening hours come from the barbers' own working hours.
-    const { barbers } = await api.barbers();
-    const details = await Promise.all(barbers.filter((b) => !b.is_walkin_chair).map((b) => api.barber(b.id).catch(() => null)));
-    state.hours = hoursLines(details.flatMap((d) => d?.hours ?? []));
+    // Both are needed to draw anything; ask for them together rather than one after the other.
+    [state.shop, { barbers }] = await Promise.all([api.shop(), api.barbers()]);
   } catch (e) {
     fill(app,
       h('div', { class: 'pole' }),
@@ -136,6 +142,10 @@ async function boot() {
   setTitle();
   buildShell();
   route();
+  Promise.all(barbers.filter((b) => !b.is_walkin_chair).map((b) => api.barber(b.id).catch(() => null)))
+    .then((details) => { state.hours = hoursLines(details.flatMap((d) => d?.hours ?? [])); })
+    .catch(() => { state.hours = []; })
+    .finally(drawHours);
 }
 
 boot();

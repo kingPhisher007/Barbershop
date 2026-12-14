@@ -6,12 +6,14 @@ import multer from 'multer';
 import { withTx } from '../db.js';
 import { HttpError, badRequest, conflict, forbidden, notFound } from '../middleware/errors.js';
 import * as V from '../middleware/validate.js';
-import { BOOKING_SELECT, alertVars, serializeBooking } from '../services/bookings.js';
+import { actorOf, recordAudit } from '../services/audit.js';
+import { addTimeOff, hoursView, parseHours, removeTimeOff, replaceHours } from '../services/barber-schedule.js';
+import { BOOKING_SELECT, serializeBooking } from '../services/bookings.js';
 import { fmtTime, initials, todayStr } from '../util/dates.js';
 
+export { parseHours };
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 export const MAX_PORTFOLIO_ITEMS = 24;
-const MAX_HOURS_ROWS = 28;
 
 /** Identify an image by its leading bytes. Returns {ext, mime} or null. Never trusts filename or client mimetype. */
 export function sniffImage(buf) {
@@ -21,34 +23,6 @@ export function sniffImage(buf) {
   if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return { ext: 'webp', mime: 'image/webp' };
   return null;
 }
-
-/** Validate and normalise a whole week. Returns rows sorted by weekday/start. */
-export function parseHours(input) {
-  if (!Array.isArray(input)) throw badRequest('hours must be an array', 'hours');
-  if (input.length > MAX_HOURS_ROWS) throw badRequest(`hours may have at most ${MAX_HOURS_ROWS} ranges`, 'hours');
-  const rows = input.map((h, i) => {
-    if (h === null || typeof h !== 'object' || Array.isArray(h)) throw badRequest(`hours[${i}] must be an object`, 'hours');
-    const weekday = V.int(h.weekday, `hours[${i}].weekday`, { min: 0, max: 6 });
-    const start_min = V.int(h.start_min, `hours[${i}].start_min`, { min: 0, max: 1439 });
-    const end_min = V.int(h.end_min, `hours[${i}].end_min`, { min: 1, max: 1440 });
-    if (start_min >= end_min) throw badRequest(`hours[${i}]: start_min must be before end_min`, 'hours');
-    return { weekday, start_min, end_min };
-  });
-  rows.sort((a, b) => a.weekday - b.weekday || a.start_min - b.start_min);
-  for (let i = 1; i < rows.length; i++) {
-    const p = rows[i - 1];
-    const c = rows[i];
-    if (p.weekday === c.weekday && c.start_min < p.end_min) {
-      throw badRequest(`Overlapping hours on weekday ${c.weekday}: ${fmtTime(p.start_min)}-${fmtTime(p.end_min)} and ${fmtTime(c.start_min)}-${fmtTime(c.end_min)}`, 'hours');
-    }
-  }
-  return rows;
-}
-
-const hoursView = (h) => ({
-  weekday: h.weekday, start_min: h.start_min, end_min: h.end_min,
-  start_label: fmtTime(h.start_min), end_label: fmtTime(h.end_min),
-});
 
 const profileView = (b) => ({
   id: b.id,
@@ -70,6 +44,22 @@ export function createBarberRouter(ctx) {
   // Everything below acts on the caller's own barber row only.
   r.use((req, res, next) => (req.user.barberId ? next() : next(forbidden('No active barber profile for this account'))));
 
+  /** What this barber may edit, read from the database on every request so a change takes effect at once. */
+  const loadPermissions = async (db, barberId) => {
+    const q = await db.query('SELECT can_edit_profile, can_edit_portfolio, can_edit_hours FROM barbers WHERE id=$1', [barberId]);
+    const b = q.rows[0];
+    return { profile: b.can_edit_profile, portfolio: b.can_edit_portfolio, hours: b.can_edit_hours };
+  };
+  const notAllowed = (what) => forbidden(`Your account is not allowed to change ${what}. Ask the clerk.`, 'not_allowed');
+  const needs = (kind, what) => async (req, res, next) => {
+    try {
+      if ((await loadPermissions(pool, req.user.barberId))[kind]) return next();
+      next(notAllowed(what));
+    } catch (e) {
+      next(e);
+    }
+  };
+
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 5, fieldSize: 2048, parts: 8 },
@@ -84,44 +74,15 @@ export function createBarberRouter(ctx) {
     });
 
   // ---- bookings ----
+  // His schedule only: requests wait with the clerk, and declined ones were never his.
   r.get('/bookings', async (req, res) => {
     const date = req.query.date === undefined ? todayStr(ctx.now()) : V.date(req.query.date, 'date');
-    const q = await pool.query(`${BOOKING_SELECT} WHERE b.barber_id=$1 AND b.date=$2 ORDER BY b.start_min, b.id`, [req.user.barberId, date]);
+    const q = await pool.query(`${BOOKING_SELECT} WHERE b.barber_id=$1 AND b.date=$2 AND b.status NOT IN ('requested','declined') ORDER BY b.start_min, b.id`, [req.user.barberId, date]);
     res.json({
       date,
       bookings: q.rows.map((row) => ({ ...serializeBooking(row), customer: { name: row.customer_name, phone: row.customer_phone } })),
     });
   });
-
-  // Every request still waiting for this barber's answer, today onwards, so none is missed on another day.
-  r.get('/requests', async (req, res) => {
-    const q = await pool.query(
-      `${BOOKING_SELECT} WHERE b.barber_id=$1 AND b.status='requested' AND b.date >= $2 ORDER BY b.date, b.start_min, b.id`,
-      [req.user.barberId, todayStr(ctx.now())],
-    );
-    res.json({ requests: q.rows.map((row) => ({ ...serializeBooking(row), customer: { name: row.customer_name, phone: row.customer_phone } })) });
-  });
-
-  function decide(action, toStatus, template) {
-    r.post(`/bookings/:id/${action}`, async (req, res) => {
-      const bookingId = V.id(req.params.id, 'id');
-      const row = await withTx(pool, async (db) => {
-        const q = await db.query(`${BOOKING_SELECT} WHERE b.id=$1 AND b.barber_id=$2 FOR UPDATE OF b`, [bookingId, req.user.barberId]);
-        // Another barber's booking looks exactly like a missing one.
-        if (!q.rowCount) throw notFound('Booking not found');
-        const cur = q.rows[0];
-        if (cur.status !== 'requested') throw conflict('invalid_state', `A booking that is ${cur.status} cannot be ${toStatus}`);
-        await db.query('UPDATE bookings SET status=$1, updated_at=now() WHERE id=$2', [toStatus, cur.id]);
-        return { ...cur, status: toStatus };
-      });
-      await alerts.notify(template, row.customer_phone, alertVars(row));
-      events.publish('booking_updated', { booking_id: row.id, barber_id: row.barber_id, status: toStatus }, { barberId: row.barber_id });
-      events.publish('queue_changed', { barber_id: row.barber_id, date: row.date }, { barberId: row.barber_id });
-      res.json({ booking: { ...serializeBooking(row), customer: { name: row.customer_name, phone: row.customer_phone } } });
-    });
-  }
-  decide('confirm', 'confirmed', 'booking_confirmed');
-  decide('decline', 'declined', 'booking_declined');
 
   // ---- profile ----
   async function fullProfile(db, barberId, today) {
@@ -136,6 +97,7 @@ export function createBarberRouter(ctx) {
       portfolio: portfolio.rows.map((p) => ({ id: p.id, url: `/uploads/${p.image_path}`, caption: p.caption })),
       hours: hours.rows.map(hoursView),
       time_off: off.rows,
+      permissions: await loadPermissions(db, barberId),
     };
   }
 
@@ -155,61 +117,69 @@ export function createBarberRouter(ctx) {
     if (b.public_phone !== undefined) sets.public_phone = V.optionalPhone(b.public_phone, 'public_phone');
     const keys = Object.keys(sets);
     if (!keys.length) throw badRequest('Provide at least one field to update');
+    // All or nothing: one field he may not change refuses the whole request.
+    const perms = await loadPermissions(pool, req.user.barberId);
+    const CUT_FIELDS = ['avg_cut_min', 'buffer_min'];
+    if (keys.some((k) => CUT_FIELDS.includes(k)) && !perms.hours) throw notAllowed('cut time or buffer');
+    if (keys.some((k) => !CUT_FIELDS.includes(k)) && !perms.profile) throw notAllowed('your profile');
     // Column names come from the fixed whitelist above, never from user input; values are parameters.
     const assignments = keys.map((k, i) => `${k}=$${i + 2}`).join(', ');
-    await pool.query(`UPDATE barbers SET ${assignments} WHERE id=$1`, [req.user.barberId, ...keys.map((k) => sets[k])]);
+    await withTx(pool, async (db) => {
+      await db.query(`UPDATE barbers SET ${assignments} WHERE id=$1`, [req.user.barberId, ...keys.map((k) => sets[k])]);
+      await recordAudit(db, actorOf(req.user), {
+        action: 'barber_profile_updated', barberId: req.user.barberId, summary: `${req.user.name} updated their own profile (${keys.join(', ')})`,
+      });
+    });
     events.publish('queue_changed', { barber_id: req.user.barberId }, { barberId: req.user.barberId });
     res.json(await fullProfile(pool, req.user.barberId, todayStr(ctx.now())));
   });
 
-  // ---- hours ----
-  r.put('/hours', async (req, res) => {
+  // ---- hours and time off (only when the clerk or admin has given this barber the permission) ----
+  r.put('/hours', needs('hours', 'your working hours'), async (req, res) => {
     const b = V.bodyObject(req);
     V.onlyKeys(b, ['hours']);
     const rows = parseHours(b.hours);
     await withTx(pool, async (db) => {
-      // Same lock the booking transaction takes, so a booking cannot slip in between delete and insert.
-      await db.query('SELECT id FROM barbers WHERE id=$1 FOR UPDATE', [req.user.barberId]);
-      await db.query('DELETE FROM working_hours WHERE barber_id=$1', [req.user.barberId]);
-      for (const h of rows) {
-        await db.query('INSERT INTO working_hours (barber_id, weekday, start_min, end_min) VALUES ($1,$2,$3,$4)', [req.user.barberId, h.weekday, h.start_min, h.end_min]);
-      }
+      await replaceHours(db, req.user.barberId, rows);
+      await recordAudit(db, actorOf(req.user), {
+        action: 'barber_hours_changed', barberId: req.user.barberId, summary: `${req.user.name} changed their own working hours`,
+      });
     });
     res.json({ hours: rows.map(hoursView) });
   });
 
-  // ---- time off ----
   r.get('/time-off', async (req, res) => {
     const q = await pool.query('SELECT id, date, reason FROM time_off WHERE barber_id=$1 AND date >= $2 ORDER BY date', [req.user.barberId, todayStr(ctx.now())]);
     res.json({ time_off: q.rows });
   });
 
-  r.post('/time-off', async (req, res) => {
+  r.post('/time-off', needs('hours', 'your time off'), async (req, res) => {
     const b = V.bodyObject(req);
     const date = V.date(b.date, 'date');
     const reason = V.str(b.reason ?? '', 'reason', { min: 0, max: 120, allowEmpty: true });
-    if (date < todayStr(ctx.now())) throw badRequest('date is in the past', 'date');
-    const ins = await pool.query(
-      `INSERT INTO time_off (barber_id, date, reason) VALUES ($1,$2,$3)
-       ON CONFLICT (barber_id, date) DO UPDATE SET reason = EXCLUDED.reason RETURNING id, date, reason`,
-      [req.user.barberId, date, reason],
-    );
-    const open = await pool.query(
-      "SELECT count(*) AS n FROM bookings WHERE barber_id=$1 AND date=$2 AND status IN ('requested','confirmed')",
-      [req.user.barberId, date],
-    );
-    res.status(201).json({ time_off: ins.rows[0], open_bookings_that_day: open.rows[0].n });
+    const out = await withTx(pool, async (db) => {
+      const result = await addTimeOff(db, req.user.barberId, { date, reason }, ctx.now());
+      await recordAudit(db, actorOf(req.user), {
+        action: 'barber_time_off_added', barberId: req.user.barberId, summary: `${req.user.name} took time off on ${date}${reason ? ` (${reason})` : ''}`,
+      });
+      return result;
+    });
+    res.status(201).json(out);
   });
 
-  r.delete('/time-off/:id', async (req, res) => {
+  r.delete('/time-off/:id', needs('hours', 'your time off'), async (req, res) => {
     const id = V.id(req.params.id, 'id');
-    const d = await pool.query('DELETE FROM time_off WHERE id=$1 AND barber_id=$2', [id, req.user.barberId]);
-    if (!d.rowCount) throw notFound('Time off not found');
+    await withTx(pool, async (db) => {
+      const date = await removeTimeOff(db, req.user.barberId, id);
+      await recordAudit(db, actorOf(req.user), {
+        action: 'barber_time_off_removed', barberId: req.user.barberId, summary: `${req.user.name} removed their time off on ${date}`,
+      });
+    });
     res.json({ ok: true });
   });
 
   // ---- portfolio ----
-  r.post('/portfolio', async (req, res) => {
+  r.post('/portfolio', needs('portfolio', 'your photos'), async (req, res) => {
     await runUpload(req, res);
     if (!req.file) throw badRequest('Attach an image in the multipart field "image"', 'image');
     const kind = sniffImage(req.file.buffer);
@@ -231,6 +201,7 @@ export function createBarberRouter(ctx) {
           'INSERT INTO portfolio (barber_id, image_path, caption, sort) VALUES ($1,$2,$3,$4) RETURNING id, image_path, caption',
           [req.user.barberId, filename, caption, c.rows[0].top + 1],
         );
+        await recordAudit(db, actorOf(req.user), { action: 'barber_photo_added', barberId: req.user.barberId, summary: `${req.user.name} added a photo to their work` });
         return ins.rows[0];
       });
       res.status(201).json({ photo: { id: row.id, url: `/uploads/${row.image_path}`, caption: row.caption } });
@@ -240,10 +211,11 @@ export function createBarberRouter(ctx) {
     }
   });
 
-  r.delete('/portfolio/:id', async (req, res) => {
+  r.delete('/portfolio/:id', needs('portfolio', 'your photos'), async (req, res) => {
     const id = V.id(req.params.id, 'id');
     const d = await pool.query('DELETE FROM portfolio WHERE id=$1 AND barber_id=$2 RETURNING image_path', [id, req.user.barberId]);
     if (!d.rowCount) throw notFound('Photo not found');
+    await recordAudit(pool, actorOf(req.user), { action: 'barber_photo_removed', barberId: req.user.barberId, summary: `${req.user.name} removed a photo from their work` });
     // image_path is server-generated, but never let a bad row escape the upload dir.
     const file = path.join(config.uploadDir, path.basename(d.rows[0].image_path));
     await unlink(file).catch(() => {});

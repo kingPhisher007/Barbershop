@@ -33,23 +33,43 @@ export const staff = {
   logout: () => request('POST', '/api/auth/logout', {}, { quiet401: true }),
   changePassword: (current_password, new_password) => request('POST', '/api/auth/change-password', { current_password, new_password }),
 
-  // barber
+  // barber (his own schedule, profile and photos)
   bookings: (date) => request('GET', `/api/barber/bookings?date=${date}`),
-  requests: () => request('GET', '/api/barber/requests'),
-  confirm: (id) => request('POST', `/api/barber/bookings/${id}/confirm`, {}),
-  decline: (id) => request('POST', `/api/barber/bookings/${id}/decline`, {}),
   profile: () => request('GET', '/api/barber/profile'),
   saveProfile: (body) => request('PUT', '/api/barber/profile', body),
-  saveHours: (hours) => request('PUT', '/api/barber/hours', { hours }),
-  addTimeOff: (date, reason) => request('POST', '/api/barber/time-off', { date, reason }),
-  removeTimeOff: (id) => request('DELETE', `/api/barber/time-off/${id}`),
   uploadPhoto: (formData) => request('POST', '/api/barber/portfolio', formData, { form: true }),
   removePhoto: (id) => request('DELETE', `/api/barber/portfolio/${id}`),
 
-  // clerk
+  // clerk: queue
   board: () => request('GET', '/api/clerk/board'),
   addWalkin: (body) => request('POST', '/api/clerk/walkins', body),
   next: (barberId, expected) => request('POST', `/api/clerk/barbers/${barberId}/next`, { expected_in_chair: expected }),
   bookingStatus: (id, status) => request('POST', `/api/clerk/bookings/${id}/status`, { status }),
   walkinStatus: (id, status) => request('POST', `/api/clerk/walkins/${id}/status`, { status }),
+
+  // clerk: bookings
+  incoming: () => request('GET', '/api/clerk/incoming'),
+  dayBookings: (date) => request('GET', `/api/clerk/bookings?date=${date}`),
+  createBooking: (body) => request('POST', '/api/clerk/bookings', body),
+  confirmBooking: (id) => request('POST', `/api/clerk/bookings/${id}/confirm`, {}),
+  rescheduleBooking: (id, body) => request('POST', `/api/clerk/bookings/${id}/reschedule`, body),
+  declineBooking: (id, reason) => request('POST', `/api/clerk/bookings/${id}/decline`, { reason }),
+  cancelBooking: (id, reason) => request('POST', `/api/clerk/bookings/${id}/cancel`, { reason }),
+
+  // clerk: barber schedules and history
+  clerkBarbers: () => request('GET', '/api/clerk/barbers'),
+  saveBarberSettings: (id, body) => request('PUT', `/api/clerk/barbers/${id}/settings`, body),
+  saveBarberHours: (id, hours) => request('PUT', `/api/clerk/barbers/${id}/hours`, { hours }),
+  addBarberTimeOff: (id, date, reason) => request('POST', `/api/clerk/barbers/${id}/time-off`, { date, reason }),
+  removeBarberTimeOff: (id, tid) => request('DELETE', `/api/clerk/barbers/${id}/time-off/${tid}`),
+  history: () => request('GET', '/api/clerk/history?limit=200'),
+
+  // admin
+  adminStaff: () => request('GET', '/api/admin/staff'),
+  setStaffActive: (id, active) => request('PUT', `/api/admin/staff/${id}`, { active }),
+  backupStatus: () => request('GET', '/api/admin/backup/status'),
+  restoreBackup: (file) => request('POST', '/api/admin/restore', file, { form: true }),
+  setPermissions: (barberId, body) => request('PUT', `/api/admin/barbers/${barberId}/permissions`, body),
+  settings: () => request('GET', '/api/admin/settings'),
+  saveSettings: (body) => request('PUT', '/api/admin/settings', body),
 };

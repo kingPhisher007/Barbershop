@@ -1,9 +1,10 @@
 // Staff app: login, role-based home, shell. Real URLs under /staff (the server serves staff.html for them).
 import { ApiError, api } from '../api.js';
 import { fill, h } from '../dom.js';
+import { installBox } from '../pwa.js';
 import { staff, setUnauthorizedHandler } from './api.js';
 import { barberView } from './barber.js';
-import { clerkView } from './clerk.js';
+import { clerkView } from './clerk-desk.js';
 import { attachIndicator } from './live.js';
 import { busy, field, toast } from './ui.js';
 
@@ -120,15 +121,7 @@ function accountView(root) {
       }
     });
   });
-  fill(root, h('div', { class: 'wrap page narrow' }, h('a', { class: 'crumb', href: homeFor(state.user) }, 'Back'), form));
-}
-
-function adminNote(root) {
-  setTitle('Admin');
-  fill(root, h('div', { class: 'wrap page narrow' }, h('div', { class: 'login-card' },
-    h('h1', null, 'Admin'),
-    h('p', { class: 'muted' }, 'You can run the queue from the clerk screen. Screens for managing staff, services and settings are not built yet.'),
-    h('a', { class: 'btn', href: '/staff/clerk' }, 'Open the queue'))));
+  fill(root, h('div', { class: 'wrap page narrow' }, h('a', { class: 'crumb', href: homeFor(state.user) }, 'Back'), installBox('shop desk'), form));
 }
 
 // ---------- router ----------
@@ -137,7 +130,7 @@ const ROUTES = {
   '/staff/account': { view: accountView },
   '/staff/barber': { view: barberView, roles: ['barber'] },
   '/staff/clerk': { view: clerkView, roles: ['clerk', 'admin'] },
-  '/staff/admin': { view: adminNote, roles: ['admin'] },
+  '/staff/admin': { view: (root, ctx) => clerkView(root, { ...ctx, tab: 'admin' }), roles: ['admin'] },
 };
 
 async function route() {
