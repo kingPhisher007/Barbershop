@@ -311,3 +311,23 @@ a, button, summary, label, select, input, textarea { touch-action: manipulation;
 @media (display-mode: standalone) {
   .pole { margin-top: env(safe-area-inset-top); }
 }
+
+/* ---- Booking on a phone ---- */
+.book-bar { display: none; }
+@media (max-width: 720px) {
+  .book-steps .pick-row:not(:has(.pick-service)) { flex-direction: column; gap: 10px; }
+  button.pick:not(.pick-service) { flex: none; width: 100%; display: grid; grid-template-columns: 72px 1fr; column-gap: 14px; align-items: center; padding: 10px; }
+  button.pick:not(.pick-service) .portrait { height: 72px; }
+  button.pick:not(.pick-service) .portrait .initials { font-size: 30px; }
+  button.pick:not(.pick-service) .pick-text { padding: 0; }
+  button.pick-service { flex: 1 1 calc(50% - 7px); padding: 14px; }
+  .pick-service .price { font-size: 24px; }
+  .book-steps section { scroll-margin-top: 12px; }
+  .summary { scroll-margin-top: 12px; }
+  .book-bar:not([hidden]) { display: flex; position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; align-items: center; gap: 12px; padding: 12px max(16px, env(safe-area-inset-left)) calc(12px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line-strong); box-shadow: 0 -10px 30px rgba(0, 0, 0, .35); }
+  .book-bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .book-bar-text b { font-size: 15px; }
+  .book-bar-text span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .book-bar .btn { flex: none; height: 50px; padding: 0 22px; }
+  .grid-cards .portrait { height: 150px; }
+}

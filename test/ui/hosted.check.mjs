@@ -144,7 +144,7 @@ await check('a barber adds a phone photo; it is made smaller and shows on the pu
   await tab(b, 'Photos');
   const big = await b.evaluate(() => { const c = document.createElement('canvas'); c.width = 3000; c.height = 2000; const x = c.getContext('2d'); x.fillStyle = '#a63'; x.fillRect(0, 0, 3000, 2000); return c.toDataURL('image/png').split(',')[1]; });
   await b.setInputFiles('#photo-file', { name: 'cut.png', mimeType: 'image/png', buffer: Buffer.from(big, 'base64') });
-  await b.getByRole('button', { name: 'Upload photo' }).click();
+  await b.getByRole('button', { name: 'Add to my photos' }).click();
   await toast(b, 'Photo added');
   await cust.goto(login.site);
   await cust.getByRole('link', { name: 'Profile' }).first().click();

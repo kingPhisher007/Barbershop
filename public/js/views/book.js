@@ -51,6 +51,32 @@ export async function bookView(root, { shop, query, setTitle }) {
   const secDay = h('section', { 'aria-labelledby': 'h-day' });
   const secTime = h('section', { 'aria-labelledby': 'h-time' });
   const aside = h('aside', { class: 'summary', 'aria-live': 'polite' });
+  const bar = h('div', { class: 'book-bar', hidden: true });
+  let asideInView = false;
+
+  // Phones: each choice moves the page on to the next step, so nobody hunts for it.
+  const phone = () => matchMedia('(max-width: 720px)').matches;
+  const advance = (el) => {
+    if (!phone()) return;
+    const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    requestAnimationFrame(() => el.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' }));
+  };
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([e]) => { asideInView = e.isIntersecting; renderBar(); }, { threshold: 0.05 }).observe(aside);
+  }
+
+  /** Phones: once a time is picked, a bar at the bottom shows it and goes to the form. */
+  function renderBar() {
+    const svc = service();
+    const slot = chosenSlot();
+    bar.hidden = Boolean(S.result || !svc || !slot || asideInView);
+    if (bar.hidden) return;
+    fill(bar,
+      h('div', { class: 'book-bar-text' },
+        h('b', null, `${S.date === todayStr() ? 'Today' : longDate(S.date)}, ${slot.label}`),
+        h('span', null, `${svc.name} with ${first()}, ${svc.price_label}`)),
+      h('button', { class: 'btn', type: 'button', onClick: () => { advance(aside); setTimeout(() => document.getElementById('name')?.focus({ preventScroll: true }), 450); } }, 'Continue'));
+  }
 
   const stepHead = (n, id, title, extra) => h('div', { class: 'step-head' }, h('span', { class: 'n' }, n), h('h2', { id }, title), extra && h('small', null, extra));
 
@@ -105,6 +131,7 @@ export async function bookView(root, { shop, query, setTitle }) {
 
   // ---------- summary ----------
   function renderAside() {
+    renderBar();
     if (S.result) return renderSuccess();
     const svc = service();
     const slot = chosenSlot();
@@ -191,6 +218,7 @@ export async function bookView(root, { shop, query, setTitle }) {
     if (S.barberId !== id) return;
     renderBarbers(); renderServices(); renderDays(); renderAside();
     loadSlots();
+    advance(secService);
   }
 
   function selectService(id) {
@@ -200,6 +228,7 @@ export async function bookView(root, { shop, query, setTitle }) {
     renderServices();
     renderAside();
     loadSlots();
+    advance(secDay);
   }
 
   function selectDate(date) {
@@ -209,6 +238,7 @@ export async function bookView(root, { shop, query, setTitle }) {
     renderDays();
     renderAside();
     loadSlots();
+    advance(secTime);
   }
 
   function selectSlot(min) {
@@ -216,6 +246,7 @@ export async function bookView(root, { shop, query, setTitle }) {
     S.formError = '';
     renderTime();
     renderAside();
+    advance(aside);
   }
 
   async function loadSlots() {
@@ -295,7 +326,7 @@ export async function bookView(root, { shop, query, setTitle }) {
   fill(root, h('div', { class: 'wrap page' },
     h('a', { class: 'crumb', href: '/' }, icon('back', 16), 'Back to the shop'),
     h('div', { class: 'page-title' }, h('h1', null, 'Book a ', h('span', null, 'cut'))),
-    h('div', { class: 'book-layout' }, h('div', { class: 'book-steps' }, secBarber, secService, secDay, secTime), aside)));
+    h('div', { class: 'book-layout' }, h('div', { class: 'book-steps' }, secBarber, secService, secDay, secTime), aside), bar));
   renderBarbers();
   renderTime();
   S.slotsState = 'loading';

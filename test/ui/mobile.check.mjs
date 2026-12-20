@@ -45,7 +45,7 @@ const audit = (page) => page.evaluate(() => {
   const visible = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
   if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`scrolls sideways (${document.documentElement.scrollWidth} > ${innerWidth})`);
   for (const el of document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, summary, [role=tab]')) {
-    if (!visible(el)) continue;
+    if (!visible(el) || el.matches('.visually-hidden')) continue; // a hidden file input behind a big photo button
     const cs = getComputedStyle(el);
     if (el.tagName === 'A' && cs.display === 'inline') continue; // a link inside a sentence
     let box = el.getBoundingClientRect();
@@ -53,7 +53,8 @@ const audit = (page) => page.evaluate(() => {
     if (Math.min(box.width, box.height) < 43.5) out.push(`small target ${Math.round(box.width)}x${Math.round(box.height)}: ${name(el)}`);
     if (/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName) && !/checkbox|radio|file|submit|button/.test(el.type) && Number.parseFloat(cs.fontSize) < 16) out.push(`font under 16px (phones zoom in on focus): ${name(el)} ${cs.fontSize}`);
     const r = el.getBoundingClientRect();
-    if (r.right > innerWidth + 1 && !el.closest('.tabs')) out.push(`runs off the right edge: ${name(el)}`);
+    // .tabs and .day-strip scroll sideways on purpose
+    if (r.right > innerWidth + 1 && !el.closest('.tabs, .day-strip')) out.push(`runs off the right edge: ${name(el)}`);
   }
   return [...new Set(out)];
 });

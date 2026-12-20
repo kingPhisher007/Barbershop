@@ -73,13 +73,13 @@ await check('clerk confirms: barber gets a live toast and the booking on his sch
   await clerk.locator('.req-card', { hasText: 'Ama Owusu' }).getByRole('button', { name: /Confirm and send/ }).click();
   await toast(clerk, 'Confirmed');
   await toast(barber, 'New booking on your schedule');
-  for (let i = 0; i < offset; i++) await barber.getByRole('button', { name: 'Next day' }).click();
-  await barber.locator('.entries .entry', { hasText: 'Ama Owusu' }).waitFor({ timeout: 6000 });
+  await barber.locator('.strip-day').nth(offset + 1).click(); // the strip starts at yesterday
+  await barber.locator('.entries .entry, .next-card', { hasText: 'Ama Owusu' }).first().waitFor({ timeout: 6000 });
 });
 await check('barber profile: cut time is locked, bio is editable', async () => {
   await barber.getByRole('tab', { name: 'Profile' }).click();
-  await barber.locator('#avg_cut_min').waitFor();
-  expect(await barber.locator('#avg_cut_min').isDisabled(), 'avg disabled');
+  await barber.locator('.locked', { hasText: 'Set by the clerk' }).waitFor();
+  expect(await barber.locator('#avg_cut_min').count() === 0, 'cut time shown as text, not a field');
   expect(!(await barber.locator('#bio').isDisabled()), 'bio enabled');
   await barber.fill('#bio', 'Ten years of fades.');
   await barber.getByRole('button', { name: 'Save profile' }).click();

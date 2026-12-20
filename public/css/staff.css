@@ -167,3 +167,59 @@
 .secret { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; overflow-wrap: anywhere; user-select: all; }
 .handover { border-color: var(--accent); }
 @media (max-width: 640px) { .wait-row { grid-template-columns: 34px 1fr; } .wait-actions { grid-column: 2; justify-content: flex-start; } }
+
+/* ---- Sign in ---- */
+.login-shop { margin-top: -12px; font-size: 15px; }
+.with-reveal { position: relative; }
+.with-reveal input { width: 100%; padding-right: 76px; }
+.reveal { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 44px; padding: 0 14px; border: none; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.reveal:hover { color: var(--text); }
+
+/* ---- Barber: day strip, up next, photos ---- */
+.tab svg { flex: none; }
+.barber-home .tab svg { display: none; }
+.day-count { font-size: 14px; color: var(--muted); align-self: center; }
+.day-strip { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px 2px 12px; margin: 12px 0 8px; scroll-snap-type: x proximity; }
+.day-strip::-webkit-scrollbar { display: none; }
+.strip-day { flex: none; width: 62px; min-height: 64px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; scroll-snap-align: center; font: inherit; }
+.strip-day small { font-size: 12px; color: var(--muted); }
+.strip-day b { font-family: var(--display); font-size: 24px; line-height: 1; }
+.strip-day[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.strip-day[aria-pressed='true'] small { color: var(--bg); }
+.next-card { background: var(--panel); border: 1px solid var(--accent); border-radius: 22px; padding: 20px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.next-label { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.next-time { font-family: var(--display); font-size: 40px; line-height: 1; }
+.next-time span { font-family: var(--body); font-size: 15px; color: var(--muted); }
+.next-name { font-size: 20px; font-weight: 600; }
+.next-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.next-actions .btn { gap: 8px; }
+.locked { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: 14px; }
+.locked span { font-size: 13px; color: var(--muted); }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.photo-pick { position: relative; display: flex; align-items: center; justify-content: center; min-height: 180px; border: 2px dashed var(--line-strong); border-radius: 20px; cursor: pointer; overflow: hidden; text-align: center; background: var(--panel-2); }
+.photo-pick:hover, input:focus-visible + .photo-pick { border-color: var(--accent); }
+.photo-pick-text { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 20px; color: var(--text); }
+.photo-pick-text svg { color: var(--accent); }
+.photo-pick-text small { color: var(--muted); }
+.photo-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.photo-pick.has-photo { min-height: 260px; border-style: solid; }
+.photo-pick.has-photo .photo-pick-text { margin-top: auto; align-self: flex-end; background: rgba(0, 0, 0, .65); border-radius: 14px; margin: 12px; padding: 10px 16px; }
+.photo-pick.has-photo .photo-pick-text svg, .photo-pick.has-photo .photo-pick-text small { display: none; }
+
+@media (max-width: 720px) {
+  .who { display: none; }
+  .login-card h1 { font-size: 38px; }
+  /* Barber: the three sections sit in a bar at the bottom, where the thumb is */
+  .barber-home { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .barber-home .dash-head h1 { font-size: 40px; margin-bottom: 4px; }
+  .barber-home .tabs { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; margin: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; background: var(--panel); border-top: 1px solid var(--line); border-bottom: none; padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); }
+  .barber-home .tab { flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 60px; padding: 6px 4px; font-size: 12px; border-bottom: none; border-top: 3px solid transparent; }
+  .barber-home .tab svg { display: block; }
+  .barber-home .tab[aria-selected='true'] { color: var(--accent); border-top-color: var(--accent); }
+  .barber-home .day-nav { align-items: baseline; }
+  .barber-home .entry { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .barber-home .entry-time { flex-direction: row; align-items: baseline; gap: 8px; min-width: 0; }
+  .barber-home .entry-time span::before { content: 'to '; }
+  .panel .work { grid-template-columns: 1fr 1fr; }
+  .toasts { bottom: calc(84px + env(safe-area-inset-bottom)); }
+}

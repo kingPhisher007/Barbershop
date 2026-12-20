@@ -1,11 +1,12 @@
 import { ApiError } from '../api.js';
-import { fill, h } from '../dom.js';
+import { fill, h, icon } from '../dom.js';
+import { installBox } from '../pwa.js';
 import { addDays, longDate, todayStr, weekdayShort } from '../format.js';
 import { staff } from './api.js';
 import { connectLive } from './live.js';
 import { busy, confirmButton, field, telHref, toast, whatsappHref } from './ui.js';
 
-const TABS = [['schedule', 'Schedule'], ['profile', 'Profile'], ['photos', 'Photos']];
+const TABS = [['schedule', 'Schedule', 'calendar'], ['profile', 'Profile', 'user'], ['photos', 'Photos', 'camera']];
 const STATUS_LABEL = { confirmed: 'Confirmed', in_chair: 'In the chair', done: 'Done', no_show: 'Missed', cancelled: 'Cancelled' };
 const STATUS_TONE = { confirmed: 'chip-solid', in_chair: 'chip-solid', done: 'chip-done', no_show: 'chip-bad', cancelled: 'chip-bad' };
 
@@ -35,15 +36,17 @@ export async function barberView(root, { user, setTitle }) {
   setTitle('Schedule');
 
   function drawTabs() {
-    fill(tabBar, TABS.map(([id, label]) => h('button', {
+    fill(tabBar, TABS.map(([id, label, ic]) => h('button', {
       class: 'tab', type: 'button', role: 'tab', 'aria-selected': String(id === tab),
       onClick: () => openTab(id),
-    }, label)));
+    }, icon(ic, 22), h('span', null, label))));
   }
 
   async function openTab(id) {
     tab = id;
     drawTabs();
+    setTitle(TABS.find((t) => t[0] === id)[1]);
+    window.scrollTo(0, 0);
     const builders = { schedule: schedulePanel, profile: profilePanel, photos: photosPanel };
     panel = builders[id]();
     fill(panelBox, panel.el);
@@ -53,7 +56,7 @@ export async function barberView(root, { user, setTitle }) {
     }
   }
 
-  fill(root, h('div', { class: 'wrap page' },
+  fill(root, h('div', { class: 'wrap page barber-home' },
     h('div', { class: 'dash-head' }, h('h1', { class: 'display' }, `Hi ${first}`)),
     tabBar, panelBox));
   await openTab('schedule');
@@ -88,22 +91,58 @@ function schedulePanel() {
       h('span', { class: `chip ${STATUS_TONE[b.status] || ''}` }, STATUS_LABEL[b.status] || b.status));
   }
 
+  const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+
+  /** Today: the customer in the chair, or the next one still to come. */
+  function upNext(active) {
+    if (date !== todayStr()) return null;
+    return active.find((b) => b.status === 'in_chair') || active.find((b) => b.status === 'confirmed' && b.end_min > nowMin()) || null;
+  }
+
+  function nextCard(b) {
+    return h('div', { class: 'next-card' },
+      h('div', { class: 'next-label' }, b.status === 'in_chair' ? 'In your chair' : 'Up next'),
+      h('div', { class: 'next-time' }, b.start_label, h('span', null, ` to ${b.end_label}`)),
+      h('div', { class: 'next-name' }, b.customer.name),
+      h('div', { class: 'muted' }, `${b.service.name}, ${b.price_label}`),
+      h('div', { class: 'next-actions' },
+        h('a', { class: 'btn', href: telHref(b.customer.phone) }, icon('phone', 18), 'Call'),
+        h('a', { class: 'btn btn-ghost', href: whatsappHref(b.customer.phone), target: '_blank', rel: 'noopener' }, icon('whatsapp', 18), 'WhatsApp')));
+  }
+
+  function dayStrip() {
+    const today = todayStr();
+    const days = Array.from({ length: 15 }, (_, i) => addDays(today, i - 1));
+    const strip = h('div', { class: 'day-strip', role: 'group', 'aria-label': 'Day' },
+      days.map((d) => h('button', {
+        class: 'strip-day', type: 'button', 'aria-pressed': String(d === date), 'aria-label': longDate(d),
+        onClick: () => { date = d; load(); },
+      }, h('small', null, d === today ? 'Today' : weekdayShort(d)), h('b', null, longDate(d).split(' ')[1]))));
+    requestAnimationFrame(() => strip.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' }));
+    return strip;
+  }
+
   function draw() {
     const active = day.filter((b) => b.status !== 'cancelled');
     const cancelled = day.filter((b) => b.status === 'cancelled');
     const isToday = date === todayStr();
+    const next = upNext(active);
+    const later = active.filter((b) => b !== next && !(isToday && ['done', 'no_show'].includes(b.status)));
+    const finished = isToday ? active.filter((b) => ['done', 'no_show'].includes(b.status)) : [];
+    const minutes = active.filter((b) => b.status !== 'no_show').reduce((n, b) => n + (b.end_min - b.start_min), 0);
     fill(dayBox,
       h('div', { class: 'day-nav' },
         h('h2', { id: 'h-day', class: 'sec-title' }, isToday ? 'Today' : longDate(date), isToday && h('small', null, longDate(date))),
-        h('div', { class: 'day-buttons' },
-          h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Previous day', onClick: () => { date = addDays(date, -1); load(); } }, 'Previous'),
-          !isToday && h('button', { class: 'btn btn-ghost btn-small', type: 'button', onClick: () => { date = todayStr(); load(); } }, 'Today'),
-          h('button', { class: 'btn btn-ghost btn-small', type: 'button', 'aria-label': 'Next day', onClick: () => { date = addDays(date, 1); load(); } }, 'Next'))),
-      active.length
-        ? h('ul', { class: 'entries' }, active.map(entry))
-        : h('div', { class: 'empty' }, isToday ? 'Nothing on your schedule today yet.' : `Nothing on your schedule for ${weekdayShort(date)}.`),
+        active.length > 0 && h('span', { class: 'day-count' }, `${active.length} customer${active.length === 1 ? '' : 's'}, about ${minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60 ? `${minutes % 60} min` : ''}` : `${minutes} min`}`)),
+      dayStrip(),
+      next && nextCard(next),
+      later.length
+        ? h('ul', { class: 'entries' }, later.map(entry))
+        : !next && h('div', { class: 'empty' }, isToday ? 'Nothing on your schedule today yet.' : `Nothing on your schedule for ${weekdayShort(date)}.`),
+      finished.length > 0 && h('details', { class: 'more' }, h('summary', null, `Finished (${finished.length})`), h('ul', { class: 'entries' }, finished.map(entry))),
       cancelled.length > 0 && h('details', { class: 'more' }, h('summary', null, `Cancelled (${cancelled.length})`), h('ul', { class: 'entries' }, cancelled.map(entry))),
-      h('p', { class: 'muted note' }, 'The clerk handles bookings, hours and days off. Talk to the clerk to change your schedule.'));
+      h('p', { class: 'muted note' }, 'The clerk handles bookings, hours and days off. Talk to the clerk to change your schedule.'),
+      installBox('schedule'));
   }
 
   async function load() {
@@ -136,9 +175,11 @@ function profilePanel() {
       field('display_name', 'Name customers see', name),
       field('specialty', 'What you are best at', specialty, { hint: 'For example: Fades and tapers.' }),
       field('bio', 'About you', bio, { hint: 'A few lines. Shown on your profile page.' }),
-      h('div', { class: 'two' },
-        field('avg_cut_min', 'Average cut (minutes)', avg, { hint: canCut ? 'Customers see times in steps of this length. Bookings already made keep their length.' : 'Set by the clerk.' }),
-        field('buffer_min', 'Gap between customers (minutes)', buffer, { hint: canCut ? 'Time to clean up before the next person.' : 'Set by the clerk.' })),
+      canCut
+        ? h('div', { class: 'two' },
+          field('avg_cut_min', 'Average cut (minutes)', avg, { hint: 'Customers see times in steps of this length. Bookings already made keep their length.' }),
+          field('buffer_min', 'Gap between customers (minutes)', buffer, { hint: 'Time to clean up before the next person.' }))
+        : h('div', { class: 'locked' }, h('b', null, `Average cut ${barber.avg_cut_min} min, gap ${barber.buffer_min} min`), h('span', null, 'Set by the clerk. Ask them to change it.')),
       field('public_phone', 'Phone number on your profile', phone, { hint: 'Optional. Leave empty to show none.' }),
       error, save);
     form.addEventListener('submit', async (e) => {
@@ -183,14 +224,27 @@ function photosPanel() {
   async function load() {
     const { portfolio, permissions } = await staff.profile();
     const canEdit = permissions.portfolio;
-    const file = h('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp' });
-    const caption = h('input', { type: 'text', maxlength: '100', placeholder: 'Optional, for example: Skin fade' });
+    const file = h('input', { type: 'file', accept: 'image/*', class: 'visually-hidden', id: 'photo-file' });
+    const preview = h('span', { class: 'photo-preview' });
+    const pickLabel = h('span', { class: 'photo-pick-text' }, icon('camera', 30), h('b', null, 'Take or choose a photo'), h('small', null, 'From your camera or gallery'));
+    const pick = h('label', { class: 'photo-pick', for: 'photo-file' }, preview, pickLabel);
+    let url = null;
+    file.addEventListener('change', () => {
+      if (url) URL.revokeObjectURL(url);
+      const f = file.files[0];
+      url = f ? URL.createObjectURL(f) : null;
+      fill(preview, url && h('img', { src: url, alt: '' }));
+      pick.classList.toggle('has-photo', Boolean(url));
+      pickLabel.querySelector('b').textContent = url ? 'Choose a different photo' : 'Take or choose a photo';
+      send.disabled = !url;
+    });
+    const caption = h('input', { type: 'text', id: 'photo-caption', maxlength: '100', placeholder: 'Optional, for example: Skin fade', enterkeyhint: 'done' });
     const error = h('div', { class: 'form-error', role: 'alert', hidden: true });
-    const send = h('button', { class: 'btn', type: 'submit' }, 'Upload photo');
+    const send = h('button', { class: 'btn btn-block', type: 'submit', disabled: true }, 'Add to my photos');
     const form = h('form', { class: 'form-card', novalidate: true },
-      h('p', { class: 'muted' }, 'Show your best work. JPG, PNG or WebP, up to 24 photos.'),
-      field('photo-file', 'Photo', file),
-      field('photo-caption', 'Caption', caption),
+      h('p', { class: 'muted' }, 'Show your best work. Up to 24 photos; big photos are made smaller before sending.'),
+      file, pick,
+      h('div', { class: 'field' }, h('label', { for: 'photo-caption' }, 'Caption'), caption),
       error, send);
     form.addEventListener('submit', async (e) => {
       e.preventDefault();

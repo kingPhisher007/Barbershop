@@ -2,7 +2,7 @@
 // Rules: the page shell, scripts, styles and icons are kept on the phone; barber photos are kept once seen;
 // everything under /api/ (bookings, the queue, the live stream) always goes to the network and is never stored.
 // Bump VERSION when this file's rules change; old caches are removed on activate.
-const VERSION = 'v2';
+const VERSION = 'v3';
 // Each shop has its own worker and its own saved copies; they share one cache storage, so the shop's path is in the names.
 const BASE = new URL(self.registration.scope).pathname.replace(/\/$/, '');
 const STATIC = `static-${VERSION}${BASE}`;

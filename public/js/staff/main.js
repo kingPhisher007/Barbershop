@@ -58,16 +58,27 @@ async function signOut() {
 // ---------- screens ----------
 function loginView(root) {
   setTitle('Sign in');
-  const login = h('input', { type: 'text', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true });
-  const password = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const login = h('input', { type: 'text', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'next', required: true });
+  const password = h('input', { type: 'password', autocomplete: 'current-password', enterkeyhint: 'go', required: true });
+  const show = h('button', { class: 'reveal', type: 'button', 'aria-pressed': 'false', 'aria-label': 'Show password' }, 'Show');
+  show.addEventListener('click', () => {
+    const on = password.type === 'password';
+    password.type = on ? 'text' : 'password';
+    show.textContent = on ? 'Hide' : 'Show';
+    show.setAttribute('aria-pressed', String(on));
+    password.focus();
+  });
+  password.id = 'password';
+  login.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); password.focus(); } });
   const error = h('div', { class: 'form-error', role: 'alert', hidden: true });
   const submit = h('button', { class: 'btn btn-block', type: 'submit' }, 'Sign in');
   const expired = new URLSearchParams(location.search).has('expired');
   const form = h('form', { class: 'login-card', novalidate: true },
     h('h1', null, 'Staff sign in'),
+    h('p', { class: 'muted login-shop' }, state.shop.name),
     expired && h('p', { class: 'muted' }, 'You were signed out. Sign in again to carry on.'),
     field('login', 'Login', login),
-    field('password', 'Password', password),
+    h('div', { class: 'field' }, h('label', { for: 'password' }, 'Password'), h('div', { class: 'with-reveal' }, password, show), h('div', { class: 'error', id: 'password-err' })),
     error, submit);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

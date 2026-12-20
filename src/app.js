@@ -87,6 +87,9 @@ export function createApp(pool, config, extras = {}) {
   api.use(apiNotFound);
   app.use('/api', api);
 
+  // Addresses people guess for signing in.
+  app.get(['/admin', '/login', '/signin', '/sign-in'], (req, res) => res.redirect(302, `${config.basePath}/staff/`));
+
   // /staff and /staff/* open the staff app; any other GET that is not /api or /uploads opens the customer pages.
   app.use(async (req, res, next) => {
     if (req.method !== 'GET' || req.path.startsWith('/uploads/')) return next(notFound());
