@@ -11,7 +11,7 @@ import { toast } from './ui.js';
 
 const BASE_TABS = [['queue', 'Queue'], ['incoming', 'Incoming'], ['day', 'Day'], ['barbers', 'Barbers'], ['history', 'History']];
 
-export async function clerkView(root, { user, setTitle, tab: startTab }) {
+export async function clerkView(root, { user, setTitle, shop, tab: startTab }) {
   const tabs = user.role === 'admin' ? [...BASE_TABS, ['admin', 'Admin']] : BASE_TABS;
   let tab = tabs.some(([id]) => id === startTab) ? startTab : 'incoming';
   let incoming = 0;
@@ -39,7 +39,7 @@ export async function clerkView(root, { user, setTitle, tab: startTab }) {
     const holder = h('div', null);
     fill(box, holder);
     try {
-      const p = await builders[id](holder, { user, setIncoming, backupDue: setBackupDue });
+      const p = await builders[id](holder, { user, shop, openTab, setIncoming, backupDue: setBackupDue });
       if (mine === seq) panel = p || {};
     } catch (e) {
       if (mine !== seq) return;

@@ -6,11 +6,13 @@ import * as V from '../middleware/validate.js';
 import { recordAudit } from '../services/audit.js';
 import { placeBooking } from '../services/booking-write.js';
 import { BOOKING_SELECT, alertVars, barberAlertPhone, serializeBooking } from '../services/bookings.js';
-import { assertBookableDate, getBookingMode } from '../services/catalog.js';
+import { assertBookableDate, getBookingMode, getSetting } from '../services/catalog.js';
 import { aheadOfBooking } from '../services/queue.js';
-import { fmtTime, todayStr } from '../util/dates.js';
+import { fmtTime } from '../util/dates.js';
 
-const TOKEN_RE = /^[0-9a-f]{64}$/;
+const TOKEN_RE = /^(?:[A-Za-z0-9_-]{16}|[0-9a-f]{64})$/; // 64 hex: links made before they were shortened
+/** Upcoming bookings one phone number may hold online (enough for a family). The clerk can book more. */
+export const MAX_OPEN_PER_PHONE = 5;
 
 /** POST /api/bookings, GET /api/bookings/:manage_token, POST /api/bookings/:manage_token/cancel */
 export function createBookingsRouter(ctx) {
@@ -39,7 +41,7 @@ export function createBookingsRouter(ctx) {
     const mode = await getBookingMode(pool);
     const status = mode === 'auto' ? 'confirmed' : 'requested';
     const row = await withTx(pool, async (db) => {
-      const placed = await placeBooking(db, { barberId, serviceId, date, startMin, name, phone, now, status });
+      const placed = await placeBooking(db, { barberId, serviceId, date, startMin, name, phone, now, status, customerToken: req.get('x-customer-token') ?? null, maxOpen: MAX_OPEN_PER_PHONE });
       await recordAudit(db, { id: null, name }, {
         action: 'booking_created', barberId: placed.barber_id, bookingId: placed.id,
         summary: `${name} booked ${placed.service_name} with ${placed.barber_name} on ${placed.date} at ${fmtTime(placed.start_min)} (${status === 'confirmed' ? 'confirmed at once' : 'waiting for the clerk'})`,
@@ -57,6 +59,8 @@ export function createBookingsRouter(ctx) {
     } else {
       // Only the clerk and admin hear about a request; the barber hears once the clerk confirms it.
       events.publish('booking_requested', ev, { barberId: null });
+      const to = await getSetting(pool, 'alert_phone', null);
+      if (to) await alerts.notify('booking_requested', to, { ...alertVars(row), path: '/staff/clerk' });
     }
     events.publish('queue_changed', { barber_id: row.barber_id, date: row.date }, { barberId: status === 'confirmed' ? row.barber_id : null });
 
@@ -73,12 +77,12 @@ export function createBookingsRouter(ctx) {
   r.get('/bookings/:token', async (req, res) => {
     const row = await byToken(pool, req.params.token);
     const now = ctx.now();
-    const { ahead, est_wait_min } = await aheadOfBooking(pool, { ...row, id: row.id }, row.avg_cut_min, todayStr(now));
+    const { ahead, est_wait_min } = await aheadOfBooking(pool, { ...row, id: row.id }, row.avg_cut_min, now);
     res.json({
       booking: {
         ...serializeBooking(row),
-        arrive_by_min: row.start_min - 5,
-        arrive_by: fmtTime(row.start_min - 5),
+        arrive_by_min: row.start_min - row.arrive_early_min,
+        arrive_by: fmtTime(row.start_min - row.arrive_early_min),
         estimated_done_min: row.start_min + row.duration_min,
         estimated_done: fmtTime(row.start_min + row.duration_min),
         ahead,

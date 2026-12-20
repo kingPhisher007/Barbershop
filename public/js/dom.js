@@ -1,12 +1,16 @@
 // Tiny DOM helpers. Everything user-supplied goes in as text nodes, never as HTML.
 
-/** h('div', {class:'x', onClick: fn, disabled: true}, 'text', [child, child], null) */
+/** The path this shop lives under, e.g. '/kojo-cuts' ('' when it has the whole address). Set by the server on <html>. */
+export const BASE = document.documentElement.dataset.base || '';
+
+/** Links and images that start with / are inside this shop: h() adds BASE. h('div', {class:'x', onClick: fn, disabled: true}, 'text', [child, child], null) */
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
     if (k === 'class') el.className = v;
     else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if ((k === 'href' || k === 'src') && /^\/(?!\/)/.test(v)) el.setAttribute(k, BASE + v);
     else el.setAttribute(k, v === true ? '' : String(v));
   }
   append(el, kids);

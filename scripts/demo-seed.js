@@ -1,11 +1,12 @@
+// Made-up barbers and prices for tests and for trying the app on your own computer (npm run demo). Not used by the live site.
 // Safe to re-run: only inserts what is missing, never overwrites edits, never resets passwords.
 // Passwords: SEED_PASSWORD env, or random per account; printed once for newly created accounts only.
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import bcrypt from 'bcryptjs';
-import { loadConfig } from './config.js';
-import { createPool, withTx } from './db.js';
-import { migrate } from './migrate.js';
+import { loadConfig } from '../src/config.js';
+import { createPool, scopedPool, withTx } from '../src/db.js';
+import { createShop, findShop, migrateAll, schemaOf } from '../src/platform/shops.js';
 
 const SETTINGS = {
   shop_name: 'The Barber Shop',
@@ -84,15 +85,12 @@ export async function seed(pool, { password = process.env.SEED_PASSWORD, rounds 
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const config = loadConfig();
+  if (config.isProd) throw new Error('The demo shop is for local use only.');
   const pool = createPool(config);
-  migrate(pool)
-    .then(() => seed(pool, { rounds: config.bcryptRounds, log: console.log }))
-    .then((c) => {
-      if (c.length && !process.env.SEED_PASSWORD) console.log('Store these passwords now; they are not shown again.');
-    })
-    .catch((e) => {
-      console.error(e);
-      process.exitCode = 1;
-    })
-    .finally(() => pool.end());
+  try {
+    await migrateAll(pool);
+    const shop = (await findShop(pool, 'demo')) ?? (await createShop(pool, config, { name: 'The Barber Shop', slug: 'demo', adminName: 'Shop Owner', adminLogin: 'owner' })).shop;
+    await seed(scopedPool(pool, schemaOf(shop.id)), { rounds: config.bcryptRounds, log: console.log });
+    console.log(`Demo shop: http://localhost:${config.port}/demo/`);
+  } finally { await pool.end(); }
 }

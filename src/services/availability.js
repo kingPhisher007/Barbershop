@@ -18,7 +18,11 @@ export async function slotsFor(db, barber, durationMin, date, now = new Date(), 
     db.query('SELECT weekday, start_min, end_min FROM working_hours WHERE barber_id=$1', [barber.id]),
     db.query('SELECT date FROM time_off WHERE barber_id=$1 AND date=$2', [barber.id, date]),
     db.query(
-      'SELECT start_min, duration_min FROM bookings WHERE barber_id=$1 AND date=$2 AND status = ANY($3) AND ($4::int IS NULL OR id <> $4)',
+      // Once in the chair, a booking runs from when the customer sat down (updated_at), not from the booked time.
+      `SELECT CASE WHEN status='in_chair' AND (updated_at AT TIME ZONE 'UTC')::date = date
+                   THEN (EXTRACT(HOUR FROM updated_at AT TIME ZONE 'UTC')*60 + EXTRACT(MINUTE FROM updated_at AT TIME ZONE 'UTC'))::int
+                   ELSE start_min END AS start_min, duration_min
+         FROM bookings WHERE barber_id=$1 AND date=$2 AND status = ANY($3) AND ($4::int IS NULL OR id <> $4)`,
       [barber.id, date, BLOCKING_STATUSES, excludeBookingId],
     ),
     // A walk-in currently in the chair occupies [called_at, called_at + avg cut).

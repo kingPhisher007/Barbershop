@@ -46,13 +46,13 @@ describe('public catalog', () => {
   });
 
   it('next_free_today moves with the clock and booked slots', async () => {
-    env.setNow('2030-01-07T09:00:00Z'); // cutoff 9:10 -> 9:35
+    env.setNow('2030-01-07T09:00:00Z'); // cutoff 9:10 -> 9:40
     try {
       const r = await env.api('GET', '/api/barbers');
-      assert.equal(r.body.barbers.find((b) => b.id === kojo).next_free_today, '9:35 AM');
-      await book({ date: '2030-01-07', start_min: 575 });
+      assert.equal(r.body.barbers.find((b) => b.id === kojo).next_free_today, '9:40 AM');
+      await book({ date: '2030-01-07', start_min: 580 });
       const r2 = await env.api('GET', '/api/barbers');
-      assert.equal(r2.body.barbers.find((b) => b.id === kojo).next_free_today, '10:45 AM'); // 9:35 and 10:10 blocked
+      assert.equal(r2.body.barbers.find((b) => b.id === kojo).next_free_today, '10:20 AM'); // straight after the 9:40
     } finally {
       env.setNow('2030-01-07T08:00:00Z');
     }
@@ -91,19 +91,19 @@ describe('slots', () => {
   it('returns the grid and strikes through taken times', async () => {
     const before = await env.api('GET', slotsUrl(kojo, TUE, haircut));
     assert.equal(before.status, 200);
-    assert.equal(before.body.step_min, 35);
+    assert.equal(before.body.step_min, 40);
     assert.equal(before.body.duration_min, 35);
-    assert.equal(before.body.slots.length, 15);
+    assert.equal(before.body.slots.length, 13);
     assert.ok(before.body.slots.every((s) => s.available));
 
     assert.equal((await book()).status, 201); // 9:00
     const after = await env.api('GET', slotsUrl(kojo, TUE, haircut));
-    assert.equal(after.body.slots.length, 15, 'taken slots stay listed');
+    assert.equal(after.body.slots.length, 13, 'taken slots stay listed');
     const by = Object.fromEntries(after.body.slots.map((s) => [s.start_min, s]));
     assert.equal(by[540].available, false);
     assert.equal(by[540].label, '9:00 AM');
-    assert.equal(by[575].available, false); // overlaps through buffer
-    assert.equal(by[610].available, true);
+    assert.equal(by[580].available, true); // the very next slot stays bookable
+    assert.equal(by[620].available, true);
   });
 
   it('cancelled bookings free the slot again', async () => {
@@ -121,12 +121,12 @@ describe('slots', () => {
   });
 
   it('today applies the 10 minute cutoff', async () => {
-    env.setNow('2030-01-07T10:00:00Z');
+    env.setNow('2030-01-07T10:10:00Z');
     try {
       const r = await env.api('GET', slotsUrl(kojo, '2030-01-07', haircut));
       const by = Object.fromEntries(r.body.slots.map((s) => [s.start_min, s.available]));
-      assert.equal(by[575], false); // 9:35
-      assert.equal(by[610], true); // 10:10 is exactly now + 10
+      assert.equal(by[580], false); // 9:40
+      assert.equal(by[620], true); // 10:20 is exactly now + 10
     } finally {
       env.setNow('2030-01-07T08:00:00Z');
     }
@@ -144,8 +144,8 @@ describe('slots', () => {
     const r2 = await env.api('GET', slotsUrl(kojo, '2030-01-07', haircut));
     const by2 = Object.fromEntries(r2.body.slots.map((s) => [s.start_min, s.available]));
     assert.equal(by2[540], false); // 9:00-9:40 overlaps walk-in at 9:05
-    assert.equal(by2[575], false);
-    assert.equal(by2[610], true);
+    assert.equal(by2[580], false);
+    assert.equal(by2[620], true);
   });
 
   it('validation', async () => {
@@ -177,7 +177,7 @@ describe('POST /api/bookings', () => {
       env.ctx.events.publish = orig;
     }
     assert.equal(r.status, 201);
-    assert.match(r.body.manage_token, /^[0-9a-f]{64}$/);
+    assert.match(r.body.manage_token, /^[A-Za-z0-9_-]{16}$/);
     assert.match(r.body.customer_token, /^[0-9a-f]{64}$/);
     const b = r.body.booking;
     assert.equal(b.status, 'requested');
@@ -207,7 +207,7 @@ describe('POST /api/bookings', () => {
   });
 
   it('snapshots price and duration; avg_plus uses barber avg + extra', async () => {
-    const r = await book({ service_id: haircutBeard, start_min: 575 });
+    const r = await book({ service_id: haircutBeard, start_min: 580 });
     assert.equal(r.status, 201);
     assert.equal(r.body.booking.duration_min, 50);
     assert.equal(r.body.booking.price_pesewas, 6000);
@@ -222,10 +222,33 @@ describe('POST /api/bookings', () => {
 
   it('upserts the customer by phone and keeps the same token', async () => {
     const a = await book({ name: 'Ama' });
-    const b = await book({ name: 'Ama Owusu', phone: '+233241234567', start_min: 610 });
+    const b = await env.api('POST', '/api/bookings', { headers: { 'x-customer-token': a.body.customer_token }, body: body({ name: 'Ama Owusu', phone: '+233241234567', start_min: 620 }) });
     assert.equal(a.body.customer_token, b.body.customer_token);
     assert.equal((await env.pool.query('SELECT count(*) FROM customers')).rows[0].count, 1);
     assert.equal((await env.pool.query('SELECT name FROM customers')).rows[0].name, 'Ama Owusu');
+  });
+
+  it('knowing a phone number is not enough to get that customer\'s token', async () => {
+    const owner = await book();
+    for (const headers of [{}, { 'x-customer-token': 'f'.repeat(64) }]) {
+      const other = await env.api('POST', '/api/bookings', { headers, body: body({ start_min: headers['x-customer-token'] ? 620 : 580 }) });
+      assert.equal(other.status, 201);
+      assert.equal(other.body.customer_token, null);
+      assert.notEqual(other.body.manage_token, owner.body.manage_token);
+    }
+  });
+
+  it('one phone number can hold at most five upcoming online bookings', async () => {
+    const made = [];
+    for (const start_min of [540, 580, 620, 660, 700]) made.push(await book({ start_min }));
+    assert.ok(made.every((r) => r.status === 201));
+    const sixth = await book({ start_min: 740 });
+    assert.equal(sixth.status, 409);
+    assert.equal(sixth.body.error.code, 'too_many_bookings');
+    assert.equal((await env.pool.query('SELECT count(*) FROM bookings')).rows[0].count, 5);
+    assert.equal((await book({ start_min: 740, phone: '0551112222' })).status, 201);
+    await env.api('POST', `/api/bookings/${made[0].body.manage_token}/cancel`);
+    assert.equal((await book({ start_min: 780 })).status, 201, 'cancelling makes room');
   });
 
   it('a barber alert failure never fails the request', async () => {
@@ -309,10 +332,10 @@ describe('POST /api/bookings', () => {
   });
 
   it('an overlapping neighbour slot is refused, a later free one accepted', async () => {
-    assert.equal((await book()).status, 201); // 9:00-9:35 (+5)
-    const r = await book({ start_min: 575, phone: '0551112222' });
+    assert.equal((await book({ service_id: haircutBeard })).status, 201); // 9:00-9:50 (+5)
+    const r = await book({ start_min: 580, phone: '0551112222' });
     assert.equal(r.status, 409);
-    assert.equal((await book({ start_min: 610, phone: '0551112222' })).status, 201);
+    assert.equal((await book({ start_min: 620, phone: '0551112222' })).status, 201);
   });
 
   it('different barbers can take the same time', async () => {
@@ -333,8 +356,8 @@ describe('POST /api/bookings', () => {
   });
 
   it('concurrent requests for overlapping (not identical) slots also yield one winner', async () => {
-    const starts = [540, 575, 540, 575, 540, 575];
-    const results = await Promise.all(starts.map((s, i) => book({ start_min: s, phone: `05511122${String(10 + i).padStart(2, '0')}` })));
+    const starts = [540, 580, 540, 580, 540, 580]; // 50 min each, so the two starts overlap
+    const results = await Promise.all(starts.map((s, i) => book({ service_id: haircutBeard, start_min: s, phone: `05511122${String(10 + i).padStart(2, '0')}` })));
     assert.equal(results.filter((r) => r.status === 201).length, 1);
   });
 
@@ -349,8 +372,8 @@ describe('POST /api/bookings', () => {
         return { status: r.status, body: await r.json() };
       };
       assert.equal((await post(540, '0241111111')).status, 201);
-      assert.equal((await post(610, '0242222222')).status, 201);
-      const r = await post(680, '0243333333');
+      assert.equal((await post(620, '0242222222')).status, 201);
+      const r = await post(700, '0243333333');
       assert.equal(r.status, 429);
       assert.equal(r.body.error.code, 'rate_limited');
     } finally {
@@ -363,14 +386,14 @@ describe('POST /api/bookings', () => {
 
 describe('GET /api/bookings/:token and cancel', () => {
   it('shows status with arrive_by and estimated_done; no queue info for future dates', async () => {
-    const b = await book({ start_min: 610 }); // 10:10
+    const b = await book({ start_min: 620 }); // 10:20
     const r = await env.api('GET', `/api/bookings/${b.body.manage_token}`);
     assert.equal(r.status, 200);
     const x = r.body.booking;
     assert.equal(x.status, 'requested');
-    assert.equal(x.arrive_by, '10:05 AM');
-    assert.equal(x.arrive_by_min, 605);
-    assert.equal(x.estimated_done, '10:45 AM');
+    assert.equal(x.arrive_by, '10:15 AM');
+    assert.equal(x.arrive_by_min, 615);
+    assert.equal(x.estimated_done, '10:55 AM');
     assert.equal(x.barber.display_name, 'Kojo Mensah');
     assert.equal(x.ahead, null);
     assert.equal(x.est_wait_min, null);
@@ -380,8 +403,8 @@ describe('GET /api/bookings/:token and cancel', () => {
     const today = '2030-01-07';
     const mk = async (phone, start) => (await book({ date: today, start_min: start, phone })).body;
     const first = await mk('0241000001', 540);
-    const second = await mk('0241000002', 610);
-    const third = await mk('0241000003', 680);
+    const second = await mk('0241000002', 620);
+    const third = await mk('0241000003', 700);
     // staff-side state set directly (stage B owns the routes): first is in the chair, second confirmed
     await env.pool.query("UPDATE bookings SET status='in_chair' WHERE manage_token=$1", [first.manage_token]);
     await env.pool.query("UPDATE bookings SET status='confirmed' WHERE manage_token=$1", [second.manage_token]);
@@ -391,7 +414,11 @@ describe('GET /api/bookings/:token and cancel', () => {
     ); // arrival 8:30 -> before 11:20
     const r = await env.api('GET', `/api/bookings/${third.manage_token}`);
     assert.equal(r.body.booking.ahead, 3); // in chair + confirmed 10:10 + walk-in
-    assert.equal(r.body.booking.est_wait_min, 105);
+    assert.equal(r.body.booking.est_wait_min, 220); // 11:40 booking seen at 8:00: never less than the time left
+    env.setNow('2030-01-07T11:00:00Z');
+    try {
+      assert.equal((await env.api('GET', `/api/bookings/${third.manage_token}`)).body.booking.est_wait_min, 105, 'a late queue counts people');
+    } finally { env.setNow('2030-01-07T08:00:00Z'); }
     const f = await env.api('GET', `/api/bookings/${first.manage_token}`);
     assert.equal(f.body.booking.ahead, null); // in chair already
   });
@@ -496,7 +523,7 @@ describe('/api/me', () => {
     assert.equal((await env.api('GET', '/api/me/bookings')).status, 401);
     assert.equal((await env.api('GET', '/api/me/bookings', { headers: H('f'.repeat(64)) })).status, 401);
     const a = await book();
-    await book({ phone: '0551112222', name: 'Kofi Other', start_min: 610 });
+    await book({ phone: '0551112222', name: 'Kofi Other', start_min: 620 });
     const r = await env.api('GET', '/api/me/bookings', { headers: H(a.body.customer_token) });
     assert.equal(r.status, 200);
     assert.equal(r.body.bookings.length, 1);
@@ -512,7 +539,7 @@ describe('app plumbing', () => {
     assert.equal(r.body.error.code, 'not_found');
   });
 
-  it('serves public/index.html and falls back to it for SPA routes', async () => {
+  it('serves the customer page and falls back to it for SPA routes', async () => {
     const a = await env.api('GET', '/');
     assert.equal(a.status, 200);
     assert.match(a.body, /<html/);

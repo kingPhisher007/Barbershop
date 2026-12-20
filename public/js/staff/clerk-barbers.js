@@ -15,7 +15,7 @@ export async function barbersPanel(root) {
     const save = h('button', { class: 'btn', type: 'submit' }, 'Save');
     const form = h('form', { class: 'form-card', novalidate: true },
       h('div', { class: 'two' },
-        field(`avg-${b.id}`, 'Average cut (minutes)', avg, { hint: 'Customers see times in steps of this length.' }),
+        field(`avg-${b.id}`, 'Average cut (minutes)', avg, { hint: 'Customers see times in steps of this plus the gap.' }),
         field(`buf-${b.id}`, 'Gap between customers (minutes)', buf, { hint: 'Time to clean up before the next person.' })),
       error, save);
     form.addEventListener('submit', async (e) => {

@@ -6,27 +6,27 @@
 //
 // Restore REPLACES everything: it empties every table, loads the backup and fixes the id counters, all in one
 // transaction, so a bad file changes nothing. Columns a backup does not have fall back to their defaults.
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip } from 'node:zlib';
 import { withTx } from '../db.js';
 import { badRequest } from '../middleware/errors.js';
+import { sniffImage } from '../util/images.js';
 
 export const BACKUP_FORMAT = 1;
 export const BACKUP_APP = 'barber';
 export const REMIND_AFTER_DAYS = 7;
-const MAX_UNPACKED_BYTES = 600 * 1024 * 1024;
+const MAX_UNPACKED_BYTES = 200 * 1024 * 1024;
 
 // Parents before children. Adding a table to the schema means adding it here (the test for "every table" guards it).
 export const TABLES = ['staff', 'barbers', 'working_hours', 'time_off', 'services', 'portfolio', 'customers', 'bookings', 'walkins', 'alerts_log', 'settings', 'audit_log'];
+export const FILES_TABLE = 'photo_files'; // saved as "file" lines, not rows
 const PK = { settings: 'key' };
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const gunzipAsync = promisify(gunzip);
 const line = (o) => `${JSON.stringify(o)}\n`;
 
 /** Async generator of backup lines, read from one consistent snapshot of the database. */
-export async function* backupLines(pool, config, now = new Date()) {
+export async function* backupLines(pool, now = new Date()) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
@@ -41,9 +41,9 @@ export async function* backupLines(pool, config, now = new Date()) {
     for (const t of TABLES) for (const row of data[t]) yield line({ t: 'row', table: t, row });
     for (const row of data.portfolio) {
       if (!SAFE_NAME.test(row.image_path || '')) continue;
-      let buf;
-      try { buf = await readFile(path.join(config.uploadDir, row.image_path)); } catch { continue; } // a missing photo is skipped, not fatal
-      yield line({ t: 'file', name: row.image_path, b64: buf.toString('base64') });
+      const f = await client.query(`SELECT bytes FROM ${FILES_TABLE} WHERE name=$1`, [row.image_path]); // one at a time, to keep memory low
+      if (!f.rowCount) continue;
+      yield line({ t: 'file', name: row.image_path, b64: f.rows[0].bytes.toString('base64') });
     }
     await client.query('COMMIT');
   } finally {
@@ -64,7 +64,7 @@ export async function backupStatus(db) {
 const bad = (m) => badRequest(`That backup file cannot be used: ${m}`);
 
 /** Replace everything with the backup in `buf`. Returns {counts, files}. Throws a 400 and changes nothing if the file is bad. */
-export async function restoreBackup(pool, config, buf) {
+export async function restoreBackup(pool, buf) {
   let text;
   try { text = (await gunzipAsync(buf, { maxOutputLength: MAX_UNPACKED_BYTES })).toString('utf8'); } catch { throw bad('it is not a backup file (could not unzip it)'); }
   const lines = text.split('\n');
@@ -73,7 +73,6 @@ export async function restoreBackup(pool, config, buf) {
   if (meta?.t !== 'meta' || meta.app !== BACKUP_APP) throw bad('it is not a backup of this app');
   if (!Number.isInteger(meta.format) || meta.format < 1 || meta.format > BACKUP_FORMAT) throw bad(`it was made by a newer version of the app (format ${meta.format}); update the app first`);
 
-  await mkdir(config.uploadDir, { recursive: true });
   const counts = Object.fromEntries(TABLES.map((t) => [t, 0]));
   let files = 0;
 
@@ -82,7 +81,7 @@ export async function restoreBackup(pool, config, buf) {
     const known = {};
     for (const c of colsQ.rows) (known[c.table_name] ||= new Set()).add(c.column_name);
 
-    await db.query(`TRUNCATE ${TABLES.join(', ')} RESTART IDENTITY CASCADE`);
+    await db.query(`TRUNCATE ${[...TABLES, FILES_TABLE].join(', ')} RESTART IDENTITY CASCADE`);
 
     for (let i = 1; i < lines.length; i++) {
       if (!lines[i]) continue;
@@ -105,7 +104,10 @@ export async function restoreBackup(pool, config, buf) {
         counts[t]++;
       } else if (rec?.t === 'file') {
         if (typeof rec.name !== 'string' || !SAFE_NAME.test(rec.name) || typeof rec.b64 !== 'string') throw bad(`line ${n} has an unsafe photo name`);
-        await writeFile(path.join(config.uploadDir, rec.name), Buffer.from(rec.b64, 'base64'));
+        const bytes = Buffer.from(rec.b64, 'base64');
+        const kind = sniffImage(bytes);
+        if (!kind) throw bad(`line ${n} is not a photo`);
+        await db.query(`INSERT INTO ${FILES_TABLE} (name, mime, bytes) VALUES ($1,$2,$3) ON CONFLICT (name) DO NOTHING`, [rec.name, kind.mime, bytes]);
         files++;
       } else if (rec?.t !== 'meta') {
         throw bad(`line ${n} is not a known kind of record`);

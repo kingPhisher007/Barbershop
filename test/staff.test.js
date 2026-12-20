@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { createApp } from '../src/app.js';
 import { startTestEnv } from './helpers.js';
@@ -195,9 +194,9 @@ describe('barber: profile, hours, time off', () => {
     const ok = await as(kojoC, 'PUT', '/api/barber/profile', { bio: 'Ten years of fades.', avg_cut_min: 45, buffer_min: 10 });
     assert.equal(ok.status, 200);
     assert.equal(ok.body.barber.avg_cut_min, 45);
-    // public availability reflects the new average (slot step)
+    // public availability reflects the new average plus gap (slot step)
     const slots = await env.api('GET', `/api/barbers/${kojo}/slots?date=${TUE}&service_id=${haircut}`);
-    assert.equal(slots.body.step_min, 45);
+    assert.equal(slots.body.step_min, 55);
     for (const bad of [{ avg_cut_min: 5 }, { avg_cut_min: 500 }, { avg_cut_min: 'x' }, { buffer_min: -1 }, { display_name: 'K' }, { public_phone: '123' }, { is_walkin_chair: true }, {}]) {
       assert.equal((await as(kojoC, 'PUT', '/api/barber/profile', bad)).status, 400, JSON.stringify(bad));
     }
@@ -274,8 +273,8 @@ describe('barber: portfolio upload', () => {
     await as(kojoC, 'DELETE', `/api/barber/portfolio/${jpg.body.photo.id}`);
   });
 
-  it('rejects files over 5 MB, missing files, and enforces CSRF + auth', async () => {
-    const big = Buffer.concat([PNG, Buffer.alloc(5 * 1024 * 1024)]);
+  it('rejects files over 2 MB, missing files, and enforces CSRF + auth', async () => {
+    const big = Buffer.concat([PNG, Buffer.alloc(2 * 1024 * 1024)]);
     assert.equal((await upload(kojoC, big)).status, 413);
     const empty = await fetch(`${env.baseUrl}/api/barber/portfolio`, { method: 'POST', headers: { cookie: kojoC, ...CSRF, 'content-type': 'application/json' }, body: '{}' });
     assert.equal(empty.status, 400);
@@ -283,7 +282,7 @@ describe('barber: portfolio upload', () => {
     noCsrf.append('image', new Blob([PNG]), 'a.png');
     assert.equal((await fetch(`${env.baseUrl}/api/barber/portfolio`, { method: 'POST', headers: { cookie: kojoC }, body: noCsrf })).status, 403);
     assert.equal((await upload('', PNG)).status, 401);
-    assert.equal(readdirSync(env.config.uploadDir).filter((f) => !f.startsWith('.')).length, 0, 'rejected uploads leave no files');
+    assert.equal((await env.pool.query('SELECT 1 FROM photo_files')).rowCount, 0, 'rejected uploads leave nothing behind');
   });
 });
 
@@ -297,7 +296,7 @@ describe('clerk: board, walk-ins, next', () => {
 
   it('board shows each barber with in-chair and ordered waiting list (bookings by time, walk-ins by arrival)', async () => {
     await confirmedToday('Early', '0241111111', 540);
-    await confirmedToday('Late', '0242222222', 680);
+    await confirmedToday('Late', '0242222222', 700);
     const w = await as(clerkC, 'POST', '/api/clerk/walkins', { name: 'Walk Kofi', barber_id: kojo });
     assert.equal(w.status, 201);
     const board = await as(clerkC, 'GET', '/api/clerk/board');
@@ -327,9 +326,11 @@ describe('clerk: board, walk-ins, next', () => {
 
   it('next: completes the chair, promotes the first, alerts the one after', async () => {
     const a = await confirmedToday('Ama', '0241234567', 540);
-    const b = await confirmedToday('Kofi', '0242345678', 610);
-    const c = await confirmedToday('Esi', '0243456789', 680);
+    const b = await confirmedToday('Kofi', '0242345678', 580);
+    const c = await confirmedToday('Esi', '0243456789', 620);
 
+    env.setNow('2030-01-07T09:00:00Z');
+    try {
     const n1 = await as(clerkC, 'POST', `/api/clerk/barbers/${kojo}/next`);
     assert.equal(n1.status, 200);
     assert.deepEqual(n1.body.completed, []);
@@ -339,6 +340,7 @@ describe('clerk: board, walk-ins, next', () => {
     let log = await alertsFor('you_are_next');
     assert.deepEqual(log.map((l) => l.to_phone), ['+233242345678']);
 
+    env.setNow('2030-01-07T09:40:00Z');
     const n2 = await as(clerkC, 'POST', `/api/clerk/barbers/${kojo}/next`);
     assert.equal(n2.body.completed[0].id, a);
     assert.equal(n2.body.now_in_chair.id, b);
@@ -346,6 +348,7 @@ describe('clerk: board, walk-ins, next', () => {
     log = await alertsFor('you_are_next');
     assert.deepEqual(log.map((l) => l.to_phone), ['+233242345678', '+233243456789']);
 
+    env.setNow('2030-01-07T10:20:00Z');
     const n3 = await as(clerkC, 'POST', `/api/clerk/barbers/${kojo}/next`);
     assert.equal(n3.body.now_in_chair.id, c);
     assert.equal(n3.body.alerted_next, null);
@@ -358,6 +361,69 @@ describe('clerk: board, walk-ins, next', () => {
     assert.ok(statuses.rows.every((r) => r.status === 'done'));
     // each customer was alerted at most once
     assert.equal((await alertsFor('you_are_next')).length, 2);
+    } finally { env.setNow('2030-01-07T08:00:00Z'); }
+  });
+
+  it('next does not call a booking hours early, nor tell the one after to come', async () => {
+    await confirmedToday('Ama', '0241234567', 820); // 1:40 PM
+    await confirmedToday('Kofi', '0242345678', 900); // 3:00 PM
+    await as(clerkC, 'POST', '/api/clerk/walkins', { name: 'W', barber_id: kojo });
+    const next = () => as(clerkC, 'POST', `/api/clerk/barbers/${kojo}/next`);
+    const n1 = await next(); // 8:00
+    assert.equal(n1.body.now_in_chair.name, 'W');
+    assert.equal(n1.body.alerted_next, null);
+    assert.equal(n1.body.queue.next_up_due, false);
+    const n2 = await next();
+    assert.equal(n2.body.completed[0].name, 'W');
+    assert.equal(n2.body.now_in_chair, null);
+    assert.equal((await alertsFor('you_are_next')).length, 0);
+    try {
+      env.setNow('2030-01-07T13:10:00Z'); // 30 minutes before
+      const n3 = await next();
+      assert.equal(n3.body.now_in_chair.name, 'Ama');
+      assert.equal(n3.body.alerted_next, null, 'Kofi is not due when Ama finishes');
+      // seated at 1:10 for 35 + 5 min, so 1:40 PM is busy and 2:20 PM is free
+      const s = (await env.api('GET', `/api/barbers/${kojo}/slots?date=${TODAY}&service_id=${haircut}`)).body.slots;
+      assert.equal(s.find((x) => x.start_min === 820).available, false);
+      assert.equal(s.find((x) => x.start_min === 860).available, true);
+    } finally { env.setNow('2030-01-07T08:00:00Z'); }
+  });
+
+  it('a booking cannot be a no show before its time', async () => {
+    const id = await confirmedToday('Ama', '0241234567', 540);
+    const r = await as(clerkC, 'POST', `/api/clerk/bookings/${id}/status`, { status: 'no_show' });
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error.code, 'too_early');
+  });
+
+  it('a request whose time is over cannot be confirmed, but can be declined', async () => {
+    const id = (await book({ date: TODAY })).body.booking.id;
+    try {
+      env.setNow('2030-01-07T15:00:00Z');
+      const r = await as(clerkC, 'POST', `/api/clerk/bookings/${id}/confirm`);
+      assert.equal(r.status, 409);
+      assert.equal(r.body.error.code, 'time_passed');
+      assert.equal((await as(clerkC, 'POST', `/api/clerk/bookings/${id}/decline`)).status, 200);
+    } finally { env.setNow('2030-01-07T08:00:00Z'); }
+  });
+
+  it('the arrive-early setting reaches the booking page and the customer message', async () => {
+    assert.equal((await as(adminC, 'PUT', '/api/admin/settings', { arrive_early_min: 15 })).status, 200);
+    try {
+      const b = await book();
+      assert.equal((await env.api('GET', `/api/bookings/${b.body.manage_token}`)).body.booking.arrive_by, '8:45 AM');
+      await as(clerkC, 'POST', `/api/clerk/bookings/${b.body.booking.id}/confirm`);
+      const log = await env.pool.query("SELECT payload FROM alerts_log WHERE template='booking_confirmed'");
+      assert.match(log.rows[0].payload.text, /arrive by 8:45 AM/);
+    } finally { await as(adminC, 'PUT', '/api/admin/settings', { arrive_early_min: 5 }); }
+  });
+
+  it('switching a barber off reports the bookings left behind', async () => {
+    await confirmedToday('Ama', '0241234567', 540);
+    const sid = (await env.pool.query("SELECT id FROM staff WHERE login='kojo'")).rows[0].id;
+    try {
+      assert.equal((await as(adminC, 'PUT', `/api/admin/staff/${sid}`, { active: false })).body.open_bookings, 1);
+    } finally { await as(adminC, 'PUT', `/api/admin/staff/${sid}`, { active: true }); }
   });
 
   it('next also works through walk-ins, and a walk-in without a phone is skipped quietly', async () => {
@@ -376,7 +442,9 @@ describe('clerk: board, walk-ins, next', () => {
 
   it('expected_in_chair guards against a stale board or a double tap', async () => {
     const a = await confirmedToday('Ama', '0241234567', 540);
-    await confirmedToday('Kofi', '0242345678', 610);
+    await confirmedToday('Kofi', '0242345678', 620);
+    env.setNow('2030-01-07T09:00:00Z');
+    try {
     const stale = await as(clerkC, 'POST', `/api/clerk/barbers/${kojo}/next`, { expected_in_chair: { kind: 'booking', id: a } });
     assert.equal(stale.status, 409);
     assert.equal(stale.body.error.code, 'stale_queue');
@@ -386,6 +454,7 @@ describe('clerk: board, walk-ins, next', () => {
     assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409]);
     assert.equal((await as(clerkC, 'POST', `/api/clerk/barbers/${kojo}/next`, { expected_in_chair: { kind: 'robot', id: 1 } })).status, 400);
     assert.equal((await as(clerkC, 'POST', '/api/clerk/barbers/99999/next')).status, 404);
+    } finally { env.setNow('2030-01-07T08:00:00Z'); }
   });
 
   it('admins can run the queue too', async () => {
@@ -394,7 +463,7 @@ describe('clerk: board, walk-ins, next', () => {
 
   it('manual status changes follow the allowed transitions', async () => {
     const a = await confirmedToday('Ama', '0241234567', 540);
-    const b = await confirmedToday('Kofi', '0242345678', 610);
+    const b = await confirmedToday('Kofi', '0242345678', 620);
     const set = (id, status) => as(clerkC, 'POST', `/api/clerk/bookings/${id}/status`, { status });
     assert.equal((await set(a, 'done')).status, 409, 'cannot finish someone not in the chair');
     assert.equal((await set(a, 'in_chair')).status, 200);
@@ -402,12 +471,14 @@ describe('clerk: board, walk-ins, next', () => {
     assert.equal(busy.status, 409);
     assert.equal(busy.body.error.code, 'chair_occupied');
     assert.equal((await set(a, 'done')).status, 200);
+    env.setNow('2030-01-07T10:30:00Z');
     assert.equal((await set(b, 'no_show')).status, 200);
+    env.setNow('2030-01-07T08:00:00Z');
     assert.equal((await set(b, 'in_chair')).status, 409);
     assert.equal((await set(b, 'cancelled')).status, 400);
     assert.equal((await set(99999, 'done')).status, 404);
     // a booking for tomorrow cannot be put in the chair today
-    const t = await book({ date: TUE, start_min: 610, phone: '0245555555' });
+    const t = await book({ date: TUE, start_min: 620, phone: '0245555555' });
     await as(clerkC, 'POST', `/api/clerk/bookings/${t.body.booking.id}/confirm`);
     assert.equal((await set(t.body.booking.id, 'in_chair')).status, 409);
   });
@@ -427,11 +498,13 @@ describe('clerk: board, walk-ins, next', () => {
 
   it('the customer\'s public booking page reflects the live queue', async () => {
     await confirmedToday('Ama', '0241234567', 540);
-    const b = await book({ date: TODAY, start_min: 610, name: 'Kofi', phone: '0242345678' });
+    const b = await book({ date: TODAY, start_min: 620, name: 'Kofi', phone: '0242345678' });
     await as(clerkC, 'POST', `/api/clerk/bookings/${b.body.booking.id}/confirm`);
+    env.setNow('2030-01-07T09:00:00Z');
     await as(clerkC, 'POST', `/api/clerk/barbers/${kojo}/next`); // Ama now in chair
     const view = await env.api('GET', `/api/bookings/${b.body.manage_token}`);
     assert.equal(view.body.booking.ahead, 1);
+    env.setNow('2030-01-07T08:00:00Z');
   });
 });
 
@@ -609,10 +682,12 @@ describe('live events (SSE)', () => {
     try {
       const b = await book({ date: TODAY, start_min: 540 });
       await as(clerkC, 'POST', `/api/clerk/bookings/${b.body.booking.id}/confirm`);
+      env.setNow('2030-01-07T08:45:00Z');
       await as(clerkC, 'POST', `/api/clerk/barbers/${kojo}/next`);
       assert.ok(await k.waitFor('event: queue_changed'));
       assert.ok(await k.waitFor('"status":"in_chair"'));
     } finally {
+      env.setNow('2030-01-07T08:00:00Z');
       await k.stop();
     }
   });

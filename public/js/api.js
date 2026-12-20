@@ -1,3 +1,4 @@
+import { BASE } from './dom.js';
 import { getCustomerToken } from './store.js';
 
 export class ApiError extends Error {
@@ -16,7 +17,7 @@ async function request(method, url, body) {
   if (token) headers['x-customer-token'] = token;
   let res;
   try {
-    res = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(BASE + url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, 'network', 'Cannot reach the shop right now. Check your connection and try again.');
   }

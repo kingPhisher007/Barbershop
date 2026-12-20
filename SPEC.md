@@ -1,5 +1,7 @@
 # Barber app backend spec
 
+> Original one-shop spec, kept for the rules it sets. Changed on 2026-12-20: many shops on one site (one database schema per shop, see README), photos in the database instead of UPLOAD_DIR, no seed in production, bookings ahead of walk-ins. README.md and API.md are current.
+
 Customers book a barber online instead of queueing in the shop. Roles: customer (no password), barber, clerk, admin. **Clerk control (2026-12-12):** a booking request lands with the CLERK, who works it out (confirm, change time or barber, decline, cancel, phone-in bookings) and forwards it to the barber by confirming. A barber only sees his own schedule and manages his profile and best work; hours, time off, cut time and buffer are the clerk's, unless the admin gives a barber that permission. Every change is in a history log. The admin can switch accounts and permissions and set `booking_mode` (`clerk` or `auto`). See docs/superpowers/specs/2026-12-12-clerk-control-design.md. Barbers manage their own profile and portfolio. The CLERK also runs the live queue in the shop: when a barber finishes a customer the clerk presses "next", the queue moves, and the next customer is alerted. One barber can be flagged as the WALK-IN chair. No deposits; customers pay in the shop after the cut. Customers get a barber recommendation from past choices. Alerts go by WhatsApp or SMS (Ghana) plus in-app live events.
 
 Timezone is Africa/Accra (UTC+0, no DST): store dates as DATE and times as minutes since midnight local. No timezone math.
@@ -26,7 +28,7 @@ Timezone is Africa/Accra (UTC+0, no DST): store dates as DATE and times as minut
 - settings(key, value jsonb)
 
 ## Slot engine (src/services/slots.js, pure, unit tested)
-Inputs: barber, service duration, date, working hours, time off, blocking bookings, `now` (injectable). Slot STEP = barber avg_cut_min (the product idea: slots are sized to the barber's average cut). A slot is available if [start, start+duration+buffer) is inside working hours, does not overlap blocking bookings or in-chair walk-ins, and for today starts at least 10 minutes after now. Return `[{start_min,end_min,label:'10:15 AM',available}]` including unavailable ones (flagged false so the UI can strike them through). Export `nextFree()` and `fmtTime(min)`.
+Inputs: barber, service duration, date, working hours, time off, blocking bookings, `now` (injectable). Slot STEP = barber avg_cut_min + buffer_min (changed 2026-12-20: without the buffer every booking also blocked the next slot) (the product idea: slots are sized to the barber's average cut). A slot is available if [start, start+duration+buffer) is inside working hours, does not overlap blocking bookings or in-chair walk-ins, and for today starts at least 10 minutes after now. Return `[{start_min,end_min,label:'10:15 AM',available}]` including unavailable ones (flagged false so the UI can strike them through). Export `nextFree()` and `fmtTime(min)`.
 
 ## API (document every route with examples in API.md; it is the contract the front end is built from)
 Public:

@@ -80,7 +80,7 @@ describe('public booking and booking_mode', () => {
   it('auto mode does not touch bookings that were already requested', async () => {
     const early = await book();
     await as(adminC, 'PUT', '/api/admin/settings', { booking_mode: 'auto' });
-    await book({ start_min: 610 });
+    await book({ start_min: 620 });
     const q = await env.pool.query('SELECT id, status FROM bookings ORDER BY id');
     assert.deepEqual(q.rows.map((x) => x.status), ['requested', 'confirmed']);
     assert.equal(q.rows[0].id, early.body.booking.id);
@@ -90,7 +90,7 @@ describe('public booking and booking_mode', () => {
     const a = await book();
     await env.api('POST', `/api/bookings/${a.body.manage_token}/cancel`);
     assert.equal((await alertsFor('booking_cancelled')).length, 0);
-    const b = await book({ start_min: 610 });
+    const b = await book({ start_min: 620 });
     await env.pool.query("UPDATE bookings SET status='confirmed' WHERE id=$1", [b.body.booking.id]);
     await env.api('POST', `/api/bookings/${b.body.manage_token}/cancel`);
     const log = await alertsFor('booking_cancelled');
@@ -105,7 +105,7 @@ describe('clerk: bookings', () => {
 
   it('incoming lists waiting requests from today on, not settled ones', async () => {
     const a = await book();
-    const b = await book({ start_min: 610 });
+    const b = await book({ start_min: 620 });
     await as(clerkC, 'POST', `/api/clerk/bookings/${idOf(b)}/confirm`);
     const r = await as(clerkC, 'GET', '/api/clerk/incoming');
     assert.equal(r.status, 200);
@@ -193,13 +193,13 @@ describe('clerk: bookings', () => {
 
   it('reschedule: moving inside its own old slot works, onto another booking is 409 and changes nothing, inactive barber is 404', async () => {
     const a = idOf(await book());
-    const b = idOf(await book({ start_min: 645 }));
-    const own = await as(clerkC, 'POST', `/api/clerk/bookings/${a}/reschedule`, { start_min: 575 });
-    assert.equal(own.status, 200, JSON.stringify(own.body)); // 575 overlaps its own old 540-580
-    const clash = await as(clerkC, 'POST', `/api/clerk/bookings/${a}/reschedule`, { start_min: 610 });
+    const b = idOf(await book({ start_min: 660 }));
+    const own = await as(clerkC, 'POST', `/api/clerk/bookings/${a}/reschedule`, { start_min: 580 });
+    assert.equal(own.status, 200, JSON.stringify(own.body));
+    const clash = await as(clerkC, 'POST', `/api/clerk/bookings/${a}/reschedule`, { start_min: 660 });
     assert.equal(clash.status, 409);
     assert.equal(clash.body.error.code, 'slot_unavailable');
-    assert.equal((await env.pool.query('SELECT start_min FROM bookings WHERE id=$1', [a])).rows[0].start_min, 575);
+    assert.equal((await env.pool.query('SELECT start_min FROM bookings WHERE id=$1', [a])).rows[0].start_min, 580);
     await env.pool.query("UPDATE barbers SET active=FALSE WHERE id=$1", [yaw]);
     assert.equal((await as(clerkC, 'POST', `/api/clerk/bookings/${b}/reschedule`, { barber_id: yaw, start_min: 540 })).status, 404);
     await env.pool.query("UPDATE barbers SET active=TRUE WHERE id=$1", [yaw]);
@@ -208,7 +208,7 @@ describe('clerk: bookings', () => {
 
   it('reschedule of a requested booking sends no alerts; a declined one cannot move', async () => {
     const a = idOf(await book());
-    assert.equal((await as(clerkC, 'POST', `/api/clerk/bookings/${a}/reschedule`, { start_min: 575 })).status, 200);
+    assert.equal((await as(clerkC, 'POST', `/api/clerk/bookings/${a}/reschedule`, { start_min: 580 })).status, 200);
     assert.equal((await alertsFor('booking_rescheduled')).length, 0);
     await as(clerkC, 'POST', `/api/clerk/bookings/${a}/decline`);
     assert.equal((await as(clerkC, 'POST', `/api/clerk/bookings/${a}/reschedule`, { start_min: 540 })).status, 409);
@@ -228,7 +228,7 @@ describe('clerk: bookings', () => {
 
   it('day list shows every status for every barber, ordered', async () => {
     const a = idOf(await book());
-    const b = idOf(await book({ start_min: 610 }));
+    const b = idOf(await book({ start_min: 620 }));
     await as(clerkC, 'POST', `/api/clerk/bookings/${b}/decline`);
     const r = await as(clerkC, 'GET', `/api/clerk/bookings?date=${TUE}`);
     assert.equal(r.status, 200);
@@ -240,7 +240,7 @@ describe('clerk: bookings', () => {
   it('every action writes a history line', async () => {
     const a = idOf(await book());
     await as(clerkC, 'POST', `/api/clerk/bookings/${a}/confirm`);
-    await as(clerkC, 'POST', `/api/clerk/bookings/${a}/reschedule`, { start_min: 575 });
+    await as(clerkC, 'POST', `/api/clerk/bookings/${a}/reschedule`, { start_min: 580 });
     await as(clerkC, 'POST', `/api/clerk/bookings/${a}/cancel`);
     const actions = (await auditRows()).map((x) => x.action);
     assert.deepEqual(actions, ['booking_created', 'booking_confirmed', 'booking_rescheduled', 'booking_cancelled']);

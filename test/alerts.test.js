@@ -25,7 +25,11 @@ describe('config', () => {
   it('refuses a default or short JWT secret in production only', () => {
     assert.throws(() => assertProductionConfig(loadConfig({ NODE_ENV: 'production' })));
     assert.throws(() => assertProductionConfig(loadConfig({ NODE_ENV: 'production', JWT_SECRET: 'short' })));
-    assert.doesNotThrow(() => assertProductionConfig(loadConfig({ NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(40) })));
+    const good = { NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(40), OWNER_PASSWORD: 'a-long-password', PUBLIC_URL: 'https://example.com/' };
+    assert.doesNotThrow(() => assertProductionConfig(loadConfig(good)));
+    assert.equal(loadConfig(good).publicUrl, 'https://example.com');
+    assert.throws(() => assertProductionConfig(loadConfig({ ...good, OWNER_PASSWORD: 'short' })), /OWNER_PASSWORD/);
+    assert.throws(() => assertProductionConfig(loadConfig({ ...good, PUBLIC_URL: '' })), /PUBLIC_URL/);
     assert.doesNotThrow(() => assertProductionConfig(loadConfig({ NODE_ENV: 'development' })));
     assert.throws(() => loadConfig({ ALERT_PROVIDER: 'pigeon' }));
   });
@@ -39,6 +43,21 @@ describe('alerts', () => {
       assert.ok(renderTemplate(t, { ...vars, shop: 'S' }).length > 10);
     }
     assert.throws(() => renderTemplate('nope'));
+  });
+
+  it('customer texts name the shop and link to the booking', async () => {
+    const sent = [];
+    const config = { ...loadConfig({ PUBLIC_URL: 'https://example.com' }), basePath: '/kojo-cuts' };
+    const a = createAlerts({ config, pool: fakePool(), provider: { send: async (m) => { sent.push(m); return { status: 'sent' }; } } });
+    await a.notify('booking_confirmed', '+233241234567', { ...vars, when: 'Tue 8 Jan at 9:00 AM', shop: 'Kojo Cuts', path: '/b/abcdefghijklmnop' });
+    assert.match(sent[0].text, /^Kojo Cuts: .*Tue 8 Jan at 9:00 AM.* https:\/\/example\.com\/kojo-cuts\/b\/abcdefghijklmnop$/);
+    assert.ok(sent[0].text.length <= 160, `one SMS, got ${sent[0].text.length}`);
+  });
+
+  it('messages count as on only with a real provider and its credentials', () => {
+    assert.equal(loadConfig({}).messagesOn, false);
+    assert.equal(loadConfig({ ALERT_PROVIDER: 'hubtel' }).messagesOn, false);
+    assert.equal(loadConfig({ ALERT_PROVIDER: 'hubtel', HUBTEL_CLIENT_ID: 'a', HUBTEL_CLIENT_SECRET: 'b', HUBTEL_SENDER_ID: 'c' }).messagesOn, true);
   });
 
   it('declined text carries the reason only when there is one', () => {

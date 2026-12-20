@@ -29,12 +29,12 @@ export function setAuthCookie(res, config, token) {
     sameSite: 'lax',
     secure: config.isProd,
     maxAge: config.jwtTtlHours * 3600 * 1000,
-    path: '/',
+    path: config.basePath || '/',
   });
 }
 
 export function clearAuthCookie(res, config) {
-  res.clearCookie(COOKIE_NAME, { httpOnly: true, sameSite: 'lax', secure: config.isProd, path: '/' });
+  res.clearCookie(COOKIE_NAME, { httpOnly: true, sameSite: 'lax', secure: config.isProd, path: config.basePath || '/' });
 }
 
 /**

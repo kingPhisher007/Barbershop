@@ -19,7 +19,8 @@ const SERVICE_KINDS = ['avg', 'avg_plus', 'fixed'];
 const SETTING_RULES = {
   shop_name: (v) => V.str(v, 'shop_name', { min: 1, max: 80 }),
   address: (v) => V.str(v, 'address', { min: 0, max: 200, allowEmpty: true }),
-  phone: (v) => V.phone(v, 'phone'),
+  phone: (v) => V.optionalPhone(v, 'phone'),
+  alert_phone: (v) => V.optionalPhone(v, 'alert_phone'), // gets a message for each new request
   booking_window_days: (v) => V.int(v, 'booking_window_days', { min: 1, max: 180 }),
   arrive_early_min: (v) => V.int(v, 'arrive_early_min', { min: 0, max: 60 }),
   booking_mode: (v) => V.oneOf(v, 'booking_mode', ['clerk', 'auto']),
@@ -46,9 +47,9 @@ const serviceView = (s) => ({
   price_pesewas: s.price_pesewas, price_label: fmtPrice(s.price_pesewas), active: s.active,
 });
 
-function parseLogin(v) {
-  const login = V.str(v, 'login', { min: 3, max: 32 }).toLowerCase();
-  if (!/^[a-z0-9._-]+$/.test(login)) throw badRequest('login may only contain letters, digits, dot, dash and underscore', 'login');
+export function parseLogin(v, field = 'login') {
+  const login = V.str(v, field, { min: 3, max: 32 }).toLowerCase();
+  if (!/^[a-z0-9._-]+$/.test(login)) throw badRequest('login may only contain letters, digits, dot, dash and underscore', field);
   return login;
 }
 
@@ -169,7 +170,15 @@ export function createAdminRouter(ctx) {
     });
     if (barberId) events.publish('queue_changed', { barber_id: barberId }, { barberId });
     const q = await pool.query(`${STAFF_SELECT} WHERE s.id=$1`, [id]);
-    res.json({ staff: staffView(q.rows[0]) });
+    const out = { staff: staffView(q.rows[0]) };
+    if (barberId && sets.active === false) {
+      const open = await pool.query(
+        "SELECT count(*) AS n FROM bookings WHERE barber_id=$1 AND date >= $2 AND status IN ('requested','confirmed')",
+        [barberId, todayStr(ctx.now())],
+      );
+      out.open_bookings = open.rows[0].n;
+    }
+    res.json(out);
   });
 
   // ---- services ----
@@ -228,7 +237,7 @@ export function createAdminRouter(ctx) {
       }
       const said = entries.map(([k, v]) => (k === 'booking_mode'
         ? `booking mode to ${v === 'auto' ? 'auto (requests confirm at once)' : 'clerk (the clerk confirms requests)'}`
-        : `${k.replace(/_/g, ' ')} to ${v}`));
+        : `${k.replace(/_/g, ' ')} to ${v === null || v === '' ? 'empty' : v}`));
       await recordAudit(db, actorOf(req.user), { action: 'settings_changed', summary: `${req.user.name} set ${said.join(', ')}` });
     });
     res.json({ settings: await getAllSettings(pool) });
@@ -279,6 +288,7 @@ export function createAdminRouter(ctx) {
         await db.query('UPDATE barbers SET is_walkin_chair=FALSE WHERE is_walkin_chair AND id<>$1', [id]);
       }
       await db.query('UPDATE barbers SET is_walkin_chair=$2 WHERE id=$1', [id, enabled]);
+      await recordAudit(db, actorOf(req.user), { action: 'walkin_chair_changed', barberId: id, summary: `${req.user.name} ${enabled ? 'made' : 'stopped'} ${cur.rows[0].display_name}'s chair ${enabled ? '' : 'being '}the walk-in chair` });
       return cur.rows[0];
     });
     events.publish('queue_changed', { barber_id: id }, { barberId: id });
@@ -298,12 +308,12 @@ export function createAdminRouter(ctx) {
       'content-disposition': `attachment; filename="barber-backup-${now.toISOString().slice(0, 10)}.jsonl.gz"`,
       'cache-control': 'no-store',
     });
-    await pipeline(Readable.from(backupLines(pool, config, now)), createGzip(), res);
+    await pipeline(Readable.from(backupLines(pool, now)), createGzip(), res);
   });
 
-  r.post('/restore', express.raw({ type: () => true, limit: '300mb' }), async (req, res) => {
+  r.post('/restore', express.raw({ type: () => true, limit: '60mb' }), async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw badRequest('Choose a backup file to restore');
-    const out = await restoreBackup(pool, config, req.body);
+    const out = await restoreBackup(pool, req.body);
     const still = await pool.query('SELECT 1 FROM staff WHERE id=$1', [req.user.id]);
     await recordAudit(pool, { id: still.rowCount ? req.user.id : null, name: req.user.name }, {
       action: 'backup_restore', summary: `${req.user.name} restored a backup (${out.counts.bookings} bookings, ${out.counts.staff} staff, ${out.files} photos)`,

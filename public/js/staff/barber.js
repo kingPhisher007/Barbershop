@@ -163,7 +163,20 @@ function profilePanel() {
 }
 
 // ================= Photos =================
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_SIDE = 1280;
+
+/** Phone photos are several MB. Make a web-sized copy here, so uploads are quick on mobile data. Falls back to the original. */
+async function shrink(file) {
+  try {
+    const img = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+    const canvas = h('canvas', { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((done) => canvas.toBlob(done, 'image/jpeg', 0.82));
+    return blob && (scale < 1 || blob.size < file.size) ? blob : file;
+  } catch { return file; }
+}
 
 function photosPanel() {
   const el = h('div', { class: 'panel' });
@@ -175,7 +188,7 @@ function photosPanel() {
     const error = h('div', { class: 'form-error', role: 'alert', hidden: true });
     const send = h('button', { class: 'btn', type: 'submit' }, 'Upload photo');
     const form = h('form', { class: 'form-card', novalidate: true },
-      h('p', { class: 'muted' }, 'Show your best work. JPG, PNG or WebP, up to 5 MB, and up to 24 photos.'),
+      h('p', { class: 'muted' }, 'Show your best work. JPG, PNG or WebP, up to 24 photos.'),
       field('photo-file', 'Photo', file),
       field('photo-caption', 'Caption', caption),
       error, send);
@@ -184,12 +197,13 @@ function photosPanel() {
       error.hidden = true;
       const f = file.files[0];
       if (!f) { error.textContent = 'Choose a photo first.'; error.hidden = false; return; }
-      if (f.size > MAX_BYTES) { error.textContent = 'That photo is over 5 MB. Choose a smaller one.'; error.hidden = false; return; }
-      const fd = new FormData();
-      fd.append('image', f);
-      if (caption.value.trim()) fd.append('caption', caption.value.trim());
       await busy(send, 'Uploading', async () => {
         try {
+          const small = await shrink(f);
+          if (small.size > MAX_BYTES) { error.textContent = 'That photo is too big. Choose a smaller one.'; error.hidden = false; return; }
+          const fd = new FormData();
+          fd.append('image', small, 'photo');
+          if (caption.value.trim()) fd.append('caption', caption.value.trim());
           await staff.uploadPhoto(fd);
           toast('Photo added', 'good');
           await load();

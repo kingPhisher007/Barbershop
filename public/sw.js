@@ -2,12 +2,17 @@
 // Rules: the page shell, scripts, styles and icons are kept on the phone; barber photos are kept once seen;
 // everything under /api/ (bookings, the queue, the live stream) always goes to the network and is never stored.
 // Bump VERSION when this file's rules change; old caches are removed on activate.
-const VERSION = 'v1';
-const STATIC = `static-${VERSION}`;
-const IMAGES = `images-${VERSION}`;
+const VERSION = 'v2';
+// Each shop has its own worker and its own saved copies; they share one cache storage, so the shop's path is in the names.
+const BASE = new URL(self.registration.scope).pathname.replace(/\/$/, '');
+const STATIC = `static-${VERSION}${BASE}`;
+const IMAGES = `images-${VERSION}${BASE}`;
+const mine = (key) => /^(?:static|images)-v\d+(.*)$/.exec(key)?.[1] === BASE;
 const MAX_IMAGES = 80;
 const NETWORK_WAIT_MS = 3000;
 
+// Paths inside the shop get BASE in front; /css, /js and /icons are shared by every shop.
+const SHARED = /^\/(css|js|icons)\//;
 const PRECACHE = [
   "/", "/staff/", "/offline.html",
   "/css/app.css", "/css/staff.css",
@@ -18,7 +23,7 @@ const PRECACHE = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(STATIC)
-      .then((cache) => cache.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' }))))
+      .then((cache) => cache.addAll(PRECACHE.map((u) => new Request(SHARED.test(u) ? u : BASE + u, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -26,7 +31,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== STATIC && k !== IMAGES).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => mine(k) && k !== STATIC && k !== IMAGES).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -36,21 +41,21 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return; // fonts etc. use the browser's own cache
-  if (url.pathname.startsWith('/api/')) return; // live data: never cached, never delayed
-  if (url.pathname === '/sw.js') return;
-  if (url.pathname.startsWith('/uploads/')) return void event.respondWith(photo(req));
+  if (url.pathname.startsWith(`${BASE}/api/`)) return; // live data: never cached, never delayed
+  if (url.pathname === `${BASE}/sw.js`) return;
+  if (url.pathname.startsWith(`${BASE}/uploads/`)) return void event.respondWith(photo(req));
   if (req.mode === 'navigate') return void event.respondWith(page(event));
   event.respondWith(asset(event));
 });
 
 // Pages: the HTML is the same for every address, so open the saved copy at once and refresh it in the background.
 async function page(event) {
-  const key = new URL(event.request.url).pathname.startsWith('/staff') ? '/staff/' : '/';
+  const key = new URL(event.request.url).pathname.startsWith(`${BASE}/staff`) ? `${BASE}/staff/` : `${BASE}/`;
   const cache = await caches.open(STATIC);
   const saved = await cache.match(key);
   const fresh = fetch(event.request).then((res) => { if (res.ok) cache.put(key, res.clone()); return res; });
   if (saved) { event.waitUntil(fresh.catch(() => {})); return saved; }
-  try { return await fresh; } catch { return (await cache.match('/offline.html')) || Response.error(); }
+  try { return await fresh; } catch { return (await cache.match(`${BASE}/offline.html`)) || Response.error(); }
 }
 
 // Scripts, styles, icons: take the fresh copy if the network answers within a few seconds, otherwise the saved one.

@@ -138,3 +138,11 @@ CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log (at DESC, id DESC);
 ALTER TABLE barbers ADD COLUMN IF NOT EXISTS can_edit_profile   BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE barbers ADD COLUMN IF NOT EXISTS can_edit_portfolio BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE barbers ADD COLUMN IF NOT EXISTS can_edit_hours     BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Uploaded photos (portfolio.image_path = name). Kept here because the server's disk is wiped on every deploy.
+CREATE TABLE IF NOT EXISTS photo_files (
+  name       TEXT PRIMARY KEY,
+  mime       TEXT NOT NULL CHECK (mime IN ('image/jpeg','image/png','image/webp')),
+  bytes      BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

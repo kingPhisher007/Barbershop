@@ -8,7 +8,7 @@ import { actorOf, recordAudit } from '../services/audit.js';
 import { moveBooking, placeBooking } from '../services/booking-write.js';
 import { BOOKING_SELECT, alertVars, barberAlertPhone, serializeBooking } from '../services/bookings.js';
 import { assertBookableDate } from '../services/catalog.js';
-import { fmtTime, todayStr } from '../util/dates.js';
+import { fmtTime, minutesOfDay, todayStr } from '../util/dates.js';
 
 const view = (row) => ({ ...serializeBooking(row), customer: { name: row.customer_name, phone: row.customer_phone } });
 const first = (name) => String(name).split(' ')[0];
@@ -72,7 +72,7 @@ export function createClerkBookingsRouter(ctx) {
    * One status change on a request/confirmed booking, atomically and with the history line.
    * Locks the barber row first (the same order moveBooking uses), then the booking.
    */
-  async function transition(req, id, { from, to, action, summary }) {
+  async function transition(req, id, { from, to, action, summary, check = () => {} }) {
     const f = await pool.query('SELECT barber_id FROM bookings WHERE id=$1', [id]);
     if (!f.rowCount) throw notFound('Booking not found');
     return withTx(pool, async (db) => {
@@ -80,6 +80,7 @@ export function createClerkBookingsRouter(ctx) {
       const q = await db.query(`${BOOKING_SELECT} WHERE b.id=$1 FOR UPDATE OF b`, [id]);
       const cur = q.rows[0];
       if (!from.includes(cur.status)) throw conflict('invalid_state', `A booking that is ${cur.status} cannot be ${to}`);
+      check(cur);
       await db.query('UPDATE bookings SET status=$1, updated_at=now() WHERE id=$2', [to, id]);
       const row = { ...cur, status: to };
       await recordAudit(db, actorOf(req.user), { action, barberId: row.barber_id, bookingId: row.id, summary: summary(row) });
@@ -91,6 +92,13 @@ export function createClerkBookingsRouter(ctx) {
     const id = V.id(req.params.id, 'id');
     const { row } = await transition(req, id, {
       from: ['requested'], to: 'confirmed', action: 'booking_confirmed',
+      check: (x) => {
+        const now = ctx.now();
+        const today = todayStr(now);
+        if (x.date < today || (x.date === today && x.start_min + x.duration_min <= minutesOfDay(now))) {
+          throw conflict('time_passed', 'That time has already passed. Change the time or decline it.');
+        }
+      },
       summary: (x) => `${req.user.name} confirmed ${x.customer_name}'s booking with ${x.barber_name} on ${when(x)}`,
     });
     await alerts.notify('booking_confirmed', row.customer_phone, alertVars(row));

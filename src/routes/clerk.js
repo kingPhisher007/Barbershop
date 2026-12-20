@@ -6,8 +6,8 @@ import { getSetting } from '../services/catalog.js';
 import { createClerkBarbersRouter } from './clerk-barbers.js';
 import { createClerkBookingsRouter } from './clerk-bookings.js';
 import { actorOf, listAudit, recordAudit } from '../services/audit.js';
-import { getQueue } from '../services/queue.js';
-import { fmtTime, todayStr } from '../util/dates.js';
+import { getQueue, isDue } from '../services/queue.js';
+import { minutesOfDay, todayStr } from '../util/dates.js';
 
 const entryView = (e) => ({
   kind: e.kind, id: e.id, name: e.name, phone: e.phone, status: e.status, key_min: e.key_min,
@@ -30,13 +30,14 @@ export function createClerkRouter(ctx) {
   r.use(createClerkBarbersRouter(ctx));
 
   async function queueView(db, barber, date) {
-    const q = await getQueue(db, barber.id, date);
+    const q = await getQueue(db, barber.id, date, ctx.now());
     const pending = await db.query("SELECT count(*) AS n FROM bookings WHERE barber_id=$1 AND date=$2 AND status='requested'", [barber.id, date]);
     return {
       barber: { id: barber.id, display_name: barber.display_name, avg_cut_min: barber.avg_cut_min, is_walkin_chair: barber.is_walkin_chair },
       in_chair: q.in_chair.map(entryView),
       waiting: q.waiting.map(entryView),
       next_up: q.waiting[0] ? entryView(q.waiting[0]) : null,
+      next_up_due: q.waiting[0] ? date === todayStr(ctx.now()) && isDue(q.waiting[0], minutesOfDay(ctx.now())) : false,
       pending_requests: pending.rows[0].n,
     };
   }
@@ -90,6 +91,8 @@ export function createClerkRouter(ctx) {
 
   /**
    * "Next": finish whoever is in the chair, put the first waiting person in it, tell the one after them.
+   * A booked customer is neither called nor told to come long before their time: the chair is then left empty (the clerk
+   * can still seat someone who came early with POST /bookings/:id/status in_chair).
    * Optional body {expected_in_chair: {kind, id} | null}: if given and it does not match who is in the chair now
    * (a second clerk or a double tap got there first) nothing changes and the answer is 409 stale_queue.
    */
@@ -111,7 +114,7 @@ export function createClerkRouter(ctx) {
 
     const out = await withTx(pool, async (db) => {
       const barber = await lockActiveBarber(db, barberId);
-      const q = await getQueue(db, barber.id, today);
+      const q = await getQueue(db, barber.id, today, now);
       if (expected !== undefined) {
         const cur = q.in_chair[0] ?? null;
         const same = expected === null ? cur === null : cur && cur.kind === expected.kind && cur.id === expected.id;
@@ -123,9 +126,12 @@ export function createClerkRouter(ctx) {
         await db.query(`UPDATE ${table} SET status='done'${e.kind === 'booking' ? ', updated_at=now()' : ''} WHERE id=$1`, [e.id]);
         completed.push(e);
       }
-      const [promoted, after] = q.waiting;
+      const nowMin = minutesOfDay(now);
+      const promoted = q.waiting[0] && isDue(q.waiting[0], nowMin) ? q.waiting[0] : null;
+      const second = promoted ? q.waiting[1] : null;
+      const after = second && isDue(second, nowMin + (promoted.duration_min ?? barber.avg_cut_min)) ? second : null;
       if (promoted?.kind === 'booking') {
-        await db.query("UPDATE bookings SET status='in_chair', updated_at=now() WHERE id=$1", [promoted.id]);
+        await db.query("UPDATE bookings SET status='in_chair', updated_at=$2 WHERE id=$1", [promoted.id, now]);
       } else if (promoted) {
         await db.query("UPDATE walkins SET status='in_chair', called_at=$2 WHERE id=$1", [promoted.id, now]);
       }
@@ -137,8 +143,9 @@ export function createClerkRouter(ctx) {
     });
 
     // After commit: the alert and live events cannot fail the request.
+    let told = false;
     if (out.after) {
-      await alerts.notify('you_are_next', out.after.phone, { name: out.after.name, barber: out.barber.display_name, shop });
+      told = (await alerts.notify('you_are_next', out.after.phone, { name: out.after.name, barber: out.barber.display_name, shop }))?.status === 'sent';
     }
     for (const e of out.completed) if (e.kind === 'booking') announce(barberId, today, { booking_id: e.id, status: 'done' });
     if (out.promoted?.kind === 'booking') announce(barberId, today, { booking_id: out.promoted.id, status: 'in_chair' });
@@ -147,14 +154,14 @@ export function createClerkRouter(ctx) {
     res.json({
       completed: out.completed.map((e) => ({ kind: e.kind, id: e.id, name: e.name })),
       now_in_chair: out.promoted ? { kind: out.promoted.kind, id: out.promoted.id, name: out.promoted.name } : null,
-      alerted_next: out.after ? { kind: out.after.kind, id: out.after.id, name: out.after.name, alerted: Boolean(out.after.phone) } : null,
+      alerted_next: out.after ? { kind: out.after.kind, id: out.after.id, name: out.after.name, alerted: told } : null,
       queue: await queueView(pool, out.barber, today),
     });
   });
 
   // Allowed moves for a booking, by requested status: {to: [from...]}
   const BOOKING_MOVES = { in_chair: ['confirmed'], done: ['in_chair'], no_show: ['confirmed'] };
-  const WALKIN_MOVES = { left: ['waiting', 'in_chair'], done: ['in_chair'] };
+  const WALKIN_MOVES = { in_chair: ['waiting'], left: ['waiting', 'in_chair'], done: ['in_chair'] };
 
   r.post('/bookings/:id/status', async (req, res) => {
     const id = V.id(req.params.id, 'id');
@@ -167,7 +174,7 @@ export function createClerkRouter(ctx) {
     const row = await withTx(pool, async (db) => {
       await lockActiveBarber(db, first.rows[0].barber_id); // same order as /next: barber row first
       const q = await db.query(
-        'SELECT b.id, b.status, b.date, b.barber_id, c.name AS customer_name FROM bookings b JOIN customers c ON c.id=b.customer_id WHERE b.id=$1 FOR UPDATE OF b',
+        'SELECT b.id, b.status, b.date, b.start_min, b.barber_id, c.name AS customer_name FROM bookings b JOIN customers c ON c.id=b.customer_id WHERE b.id=$1 FOR UPDATE OF b',
         [id],
       );
       const cur = q.rows[0];
@@ -175,10 +182,13 @@ export function createClerkRouter(ctx) {
       if (!BOOKING_MOVES[status].includes(cur.status)) throw conflict('invalid_state', `A booking that is ${cur.status} cannot be set to ${status}`);
       if (status === 'in_chair') {
         if (cur.date !== today) throw conflict('invalid_state', 'Only today\'s bookings can be put in the chair');
-        const busy = await getQueue(db, cur.barber_id, today);
+        const busy = await getQueue(db, cur.barber_id, today, ctx.now());
         if (busy.in_chair.length) throw conflict('chair_occupied', 'Someone is already in this chair; press next or finish them first');
       }
-      await db.query('UPDATE bookings SET status=$1, updated_at=now() WHERE id=$2', [status, id]);
+      if (status === 'no_show' && (cur.date > today || (cur.date === today && cur.start_min > minutesOfDay(ctx.now())))) {
+        throw conflict('too_early', 'This booking has not started yet. Cancel it instead if the customer is not coming.');
+      }
+      await db.query('UPDATE bookings SET status=$1, updated_at=$3 WHERE id=$2', [status, id, ctx.now()]);
       await recordAudit(db, actorOf(req.user), {
         action: 'booking_status', barberId: cur.barber_id, bookingId: id, summary: `${req.user.name} set ${cur.customer_name}'s booking to ${status.replace('_', ' ')}`,
       });
@@ -204,9 +214,14 @@ export function createClerkRouter(ctx) {
       const cur = q.rows[0];
       if (!cur) throw notFound('Walk-in not found');
       if (!WALKIN_MOVES[status].includes(cur.status)) throw conflict('invalid_state', `A walk-in that is ${cur.status} cannot be set to ${status}`);
-      await db.query('UPDATE walkins SET status=$1 WHERE id=$2', [status, id]);
+      if (status === 'in_chair') {
+        if (cur.date !== todayStr(ctx.now())) throw conflict('invalid_state', 'Only today\'s walk-ins can be put in the chair');
+        const busy = await getQueue(db, cur.barber_id, cur.date, ctx.now());
+        if (busy.in_chair.length) throw conflict('chair_occupied', 'Someone is already in this chair; press next or finish them first');
+        await db.query("UPDATE walkins SET status='in_chair', called_at=$2 WHERE id=$1", [id, ctx.now()]);
+      } else await db.query('UPDATE walkins SET status=$1 WHERE id=$2', [status, id]);
       await recordAudit(db, actorOf(req.user), {
-        action: 'walkin_status', barberId: cur.barber_id, summary: `${req.user.name} marked walk-in ${cur.name} as ${status}`,
+        action: 'walkin_status', barberId: cur.barber_id, summary: `${req.user.name} marked walk-in ${cur.name} as ${status.replace('_', ' ')}`,
       });
       return { ...cur, status };
     });

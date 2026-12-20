@@ -42,6 +42,12 @@ export function fmtTime(min) {
   return `${h12}:${mm} ${suffix}`;
 }
 
+/** '2030-01-08' -> 'Tue 8 Jan' */
+export function fmtDate(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getUTCDay()]} ${d.getUTCDate()} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()]}`;
+}
+
 /** 4000 -> 'GH₵40.00' */
 export function fmtPrice(pesewas) {
   return `GH₵${(pesewas / 100).toFixed(2)}`;

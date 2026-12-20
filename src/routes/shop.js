@@ -18,6 +18,7 @@ export function createShopRouter(ctx) {
   r.get('/shop', async (req, res) => {
     const s = await getAllSettings(pool);
     res.json({
+      messages: config.messagesOn, // do customers really get SMS or WhatsApp from this shop?
       name: s.shop_name || config.shopName,
       address: s.address ?? '',
       phone: s.phone ?? '',

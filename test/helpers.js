@@ -18,7 +18,7 @@ import { loadConfig } from '../src/config.js';
 import { createPool } from '../src/db.js';
 import { migrate } from '../src/migrate.js';
 import { signToken, COOKIE_NAME } from '../src/middleware/auth.js';
-import { seed } from '../src/seed.js';
+import { seed } from '../scripts/demo-seed.js';
 
 export const PG_BIN = process.env.PG_BIN || '/usr/lib/postgresql/16/bin';
 export const PG_PORT = Number(process.env.TEST_PG_PORT || 54329);
@@ -72,7 +72,6 @@ export async function startPostgres() {
 
 export async function startTestEnv({ env: envOverrides = {}, now = DEFAULT_NOW } = {}) {
   const db = await startPostgres();
-  const uploadDir = mkdtempSync(path.join(tmpdir(), 'barber-uploads-'));
   const config = loadConfig({
     NODE_ENV: 'test',
     JWT_SECRET: 'test-secret-test-secret-test-secret-123456',
@@ -81,7 +80,6 @@ export async function startTestEnv({ env: envOverrides = {}, now = DEFAULT_NOW }
     ALERT_PROVIDER: 'console',
     BOOKING_RATE_MAX: '1000',
     LOGIN_RATE_MAX: '1000',
-    UPLOAD_DIR: uploadDir,
     ...envOverrides,
   });
   const pool = createPool(config);
@@ -134,7 +132,6 @@ export async function startTestEnv({ env: envOverrides = {}, now = DEFAULT_NOW }
       server.closeAllConnections?.();
       await pool.end();
       await db.stop();
-      rmSync(uploadDir, { recursive: true, force: true });
     },
   };
 }

@@ -1,4 +1,5 @@
 import { ApiError } from '../api.js';
+import { BASE } from '../dom.js';
 
 // Staff requests always carry the CSRF header; a 401 anywhere sends the person back to the login screen.
 let onUnauthorized = () => {};
@@ -13,7 +14,7 @@ async function request(method, url, body, { form = false, quiet401 = false } = {
   }
   let res;
   try {
-    res = await fetch(url, { method, headers, body: payload, credentials: 'same-origin' });
+    res = await fetch(BASE + url, { method, headers, body: payload, credentials: 'same-origin' });
   } catch {
     throw new ApiError(0, 'network', 'Cannot reach the server. Check the connection and try again.');
   }
@@ -66,7 +67,13 @@ export const staff = {
 
   // admin
   adminStaff: () => request('GET', '/api/admin/staff'),
+  addStaff: (body) => request('POST', '/api/admin/staff', body),
+  saveStaff: (id, body) => request('PUT', `/api/admin/staff/${id}`, body),
   setStaffActive: (id, active) => request('PUT', `/api/admin/staff/${id}`, { active }),
+  setWalkinChair: (barberId, enabled) => request('PUT', `/api/admin/barbers/${barberId}/walkin-chair`, { enabled }),
+  services: () => request('GET', '/api/admin/services'),
+  addService: (body) => request('POST', '/api/admin/services', body),
+  saveService: (id, body) => request('PUT', `/api/admin/services/${id}`, body),
   backupStatus: () => request('GET', '/api/admin/backup/status'),
   restoreBackup: (file) => request('POST', '/api/admin/restore', file, { form: true }),
   setPermissions: (barberId, body) => request('PUT', `/api/admin/barbers/${barberId}/permissions`, body),

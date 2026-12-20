@@ -1,11 +1,13 @@
 // Booking queries + serialisation shared by public and staff routes.
-import { fmtPrice, fmtTime, initials } from '../util/dates.js';
+import { fmtDate, fmtPrice, fmtTime, initials } from '../util/dates.js';
 
 export const BOOKING_SELECT = `
   SELECT b.id, b.status, b.date, b.start_min, b.duration_min, b.price_pesewas, b.manage_token, b.created_at,
          b.barber_id, b.service_id, b.customer_id,
          bar.display_name AS barber_name, bar.avg_cut_min, bar.buffer_min, s.name AS service_name,
-         c.name AS customer_name, c.phone AS customer_phone
+         c.name AS customer_name, c.phone AS customer_phone,
+         COALESCE((SELECT (value #>> '{}')::int FROM settings WHERE key='arrive_early_min'), 5) AS arrive_early_min,
+         (SELECT value #>> '{}' FROM settings WHERE key='shop_name') AS shop_name
     FROM bookings b
     JOIN barbers bar ON bar.id = b.barber_id
     JOIN services s ON s.id = b.service_id
@@ -49,9 +51,10 @@ export function alertVars(r, extra = {}) {
     customer: r.customer_name,
     barber: r.barber_name,
     service: r.service_name,
-    date: r.date,
-    time: fmtTime(r.start_min),
-    arrive_by: fmtTime(r.start_min - 5),
+    when: `${fmtDate(r.date)} at ${fmtTime(r.start_min)}`,
+    shop: r.shop_name,
+    path: `/b/${r.manage_token}`,
+    arrive_by: fmtTime(r.start_min - r.arrive_early_min),
     ...extra,
   };
 }

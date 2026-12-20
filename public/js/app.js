@@ -1,6 +1,6 @@
-// App shell and router. One page, real URLs (History API); the server falls back to index.html for any non-API path.
+// App shell and router. One page, real URLs (History API); the server sends the same page for any non-API path.
 import { api } from './api.js';
-import { fill, h } from './dom.js';
+import { BASE, fill, h } from './dom.js';
 import { hoursLines } from './format.js';
 import { installBox } from './pwa.js';
 import { barberView } from './views/barber.js';
@@ -21,13 +21,13 @@ const routes = [
 ];
 
 export function navigate(url) {
-  history.pushState({}, '', url);
+  history.pushState({}, '', BASE + url);
   route({ moved: true });
 }
 
 function setTitle(part) {
   const name = state.shop?.name || 'Barber shop';
-  document.title = part ? `${part} | ${name}` : `${name}: skip the queue, keep the cut`;
+  document.title = part ? `${part} | ${name}` : name;
 }
 
 function buildShell() {
@@ -35,7 +35,6 @@ function buildShell() {
   const link = (href, text, extra = {}) => h('a', { href, ...extra }, text);
   state.nav = h('nav', { class: 'site-nav', 'aria-label': 'Main' },
     link('/#barbers', 'Barbers'),
-    link('/#how', 'How it works'),
     link('/#services', 'Services'),
     link('/bookings', 'My bookings', { 'data-nav': '/bookings' }),
     link('/book', 'Book now', { class: 'btn btn-small' }));
@@ -52,7 +51,7 @@ function buildShell() {
     state.main,
     h('footer', { class: 'site-footer', id: 'contact' },
       h('div', { class: 'wrap footer-grid' },
-        h('div', null, h('div', { class: 'brand' }, shop.name), h('p', null, 'Sharp cuts, no waiting. Book your barber and walk in on time.')),
+        h('div', null, h('div', { class: 'brand' }, shop.name)),
         h('div', null, h('h3', null, 'Hours'), state.hoursBox),
         h('div', null, h('h3', null, 'Visit'), h('p', null, shop.address || 'Ask in the shop')),
         h('div', null, h('h3', null, 'Contact'), shop.phone ? h('a', { href: `tel:${shop.phone}` }, shop.phone) : h('p', null, 'Ask in the shop'), installBox('app'))),
@@ -78,7 +77,8 @@ async function route({ moved = false } = {}) {
   const seq = ++state.seq;
   state.cleanup?.();
   state.cleanup = null;
-  const { pathname, search, hash } = location;
+  const { search, hash } = location;
+  const pathname = location.pathname.slice(BASE.length) || '/';
   markNav(pathname);
   fill(state.main, h('div', { class: 'wrap loading' }, 'Loading'));
   const root = h('div', null);
@@ -119,9 +119,11 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest?.('a[href]');
   if (!a || a.target || a.hasAttribute('download')) return;
   const url = new URL(a.href, location.href);
-  if (url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/uploads/')) return;
+  if (url.origin !== location.origin || !url.pathname.startsWith(`${BASE}/`)) return;
+  const path = url.pathname.slice(BASE.length);
+  if (/^\/(api|uploads|staff)(\/|$)/.test(path)) return;
   e.preventDefault();
-  navigate(url.pathname + url.search + url.hash);
+  navigate(path + url.search + url.hash);
 });
 window.addEventListener('popstate', () => route());
 

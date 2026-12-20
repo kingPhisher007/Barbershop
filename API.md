@@ -1,5 +1,7 @@
 # Barber app API
 
+**Many shops, one site.** Every path below is inside one shop: `https://<site>/<shop>/api/...`, pages at `/<shop>/` and `/<shop>/staff/`. Sessions, tokens and ids from one shop mean nothing in another. An unknown shop is 404 `not_found`; a switched-off shop is 503 `shop_off`. Owner routes are at the end.
+
 JSON over HTTP. Base path `/api`. Times are minutes since local midnight (Africa/Accra, UTC+0, no DST); dates are `YYYY-MM-DD`; money is integer pesewas (`price_label` is for display). Every error is:
 
 ```json
@@ -10,7 +12,7 @@ JSON over HTTP. Base path `/api`. Times are minutes since local midnight (Africa
 
 Phones: `+233XXXXXXXXX` or `0XXXXXXXXX` (spaces/dashes ignored), stored and alerted as `+233XXXXXXXXX`.
 
-Customers have no password. `POST /api/bookings` returns a `customer_token` (keep it in localStorage, send as `X-Customer-Token`) and a `manage_token` per booking (use in the status link `/b/<manage_token>`; it is a 64-hex secret).
+Customers have no password. `POST /api/bookings` returns a `customer_token` (keep it in localStorage, send as `X-Customer-Token`) and a `manage_token` per booking (use in the status link `/b/<manage_token>`; it is a 16-character secret).
 
 Staff auth (cookie, CSRF header) is documented in the Staff routes section.
 
@@ -27,8 +29,9 @@ Staff auth (cookie, CSRF header) is documented in the Staff routes section.
 ### GET /api/shop
 ```json
 { "name": "The Barber Shop", "address": "Accra, Ghana", "phone": "+233200000000", "currency": "GHS",
-  "timezone": "Africa/Accra", "booking_window_days": 30, "arrive_early_min": 5 }
+  "timezone": "Africa/Accra", "booking_window_days": 30, "arrive_early_min": 5, "messages": false }
 ```
+`messages`: whether customers really get SMS or WhatsApp. Screens promise a message only when it is true.
 
 ### GET /api/barbers
 Active barbers in display order. `next_free_today` is the label of the first available slot today for an average cut, or `null` (none left, or walk-in chair).
@@ -60,9 +63,9 @@ With `barber_id`, `duration_min` is computed for that barber (`avg` = barber ave
 ```
 
 ### GET /api/barbers/:id/slots?date=YYYY-MM-DD&service_id=N
-Both query params required. `date` must be today .. today + `booking_window_days`. Slots step by the barber's average cut; unavailable slots (taken, buffer-blocked, in the past, within 10 minutes of now) stay in the list with `available: false` so the UI can strike them through. Closed day or time off gives `slots: []`.
+Both query params required. `date` must be today .. today + `booking_window_days`. Slots step by the barber's average cut plus the gap (`buffer_min`), so neighbouring slots can both be booked; unavailable slots (taken, buffer-blocked, in the past, within 10 minutes of now) stay in the list with `available: false` so the UI can strike them through. Closed day or time off gives `slots: []`.
 ```json
-{ "barber_id": 1, "service_id": 1, "date": "2026-12-12", "duration_min": 35, "step_min": 35,
+{ "barber_id": 1, "service_id": 1, "date": "2026-12-12", "duration_min": 35, "step_min": 40,
   "slots": [ { "start_min": 540, "end_min": 575, "label": "9:00 AM", "available": false },
              { "start_min": 575, "end_min": 610, "label": "9:35 AM", "available": false },
              { "start_min": 610, "end_min": 645, "label": "10:10 AM", "available": true } ] }
@@ -83,7 +86,7 @@ Rate limited (default 20 per 15 min per IP, 429 `rate_limited`).
                "created_at": "2026-12-10T09:22:22.620Z" },
   "manage_token": "9c66f3...1fc0", "customer_token": "4c19fd...239a" }
 ```
-Customer is upserted by phone (same phone keeps the same `customer_token`; name updates). The barber is alerted (WhatsApp/SMS) and gets a live `booking_requested` event.
+Customer is upserted by phone (name updates). `customer_token` is returned for a new phone number, or when the request carries that customer's own `X-Customer-Token`; otherwise it is `null`, because knowing a phone number must not open someone's bookings. One number can hold 5 upcoming online bookings (409 `too_many_bookings`). The clerk and admin get a live `booking_requested` event; the barber hears once the clerk confirms.
 
 Errors: 400 `validation_error` (with `field`), 404 unknown barber/service, 409 `slot_unavailable` (taken, overlapping, off-grid, outside hours, closed, time off, too soon today; pick another slot and refetch slots), 409 `walkin_chair_not_bookable`:
 ```json
@@ -121,7 +124,7 @@ Header `X-Customer-Token` required (401 `unauthorized` otherwise). Newest first,
 ---
 
 ## Static files
-`public/` is served at `/`; non-`/api`, non-`/uploads` GET requests fall back to `public/index.html`. `UPLOAD_DIR` is served at `/uploads`. Unknown `/api/*` routes return JSON 404.
+Scripts, styles and icons come from `public/`. Other non-`/api` GET requests get the customer page, or the staff page under `/staff` (`src/pages/`). Photos at `/uploads/<name>` come from the database. Unknown `/api/*` routes return JSON 404.
 
 ---
 
@@ -197,7 +200,7 @@ POST `{ "date": "2026-12-25", "reason": "Christmas" }` (today or later) returns 
 
 #### POST /api/barber/portfolio
 Needs the `portfolio` permission (also for DELETE below), else 403 `not_allowed`.
-`multipart/form-data` with the file in field `image` and optional text field `caption` (max 100). JPEG, PNG or WebP only, 5 MB max, at most 24 photos. The file type is read from the file's own bytes (filename and declared type are ignored) and saved under a random name.
+`multipart/form-data` with the file in field `image` and optional text field `caption` (max 100). JPEG, PNG or WebP only, 2 MB max (the page shrinks photos first), at most 24 photos. The file type is read from the file's own bytes (filename and declared type are ignored) and saved under a random name.
 201 `{ "photo": { "id": 3, "url": "/uploads/9f1c...png", "caption": "Skin fade" } }`. 415 `unsupported_media`, 413 `file_too_large`, 409 `portfolio_full`.
 
 #### DELETE /api/barber/portfolio/:id
@@ -207,7 +210,7 @@ Removes the row and the file. Another barber's photo is 404.
 
 ### Clerk (role `clerk` or `admin`)
 
-A queue entry is `{ "kind": "booking" | "walkin", "id", "name", "phone", "status", "key_min", ... }`. The waiting list is confirmed bookings (ordered by their booked time) merged with waiting walk-ins (ordered by arrival time); on a tie a booking goes first. Each barber's view:
+A queue entry is `{ "kind": "booking" | "walkin", "id", "name", "phone", "status", "key_min", ... }`. The waiting list is confirmed bookings (ordered by their booked time) and waiting walk-ins (ordered by arrival time). Bookings keep their time: a walk-in goes first only if an average cut would be over before the next booking starts. Each barber's view:
 ```json
 { "barber": { "id": 1, "display_name": "Kojo Mensah", "avg_cut_min": 35, "is_walkin_chair": false },
   "in_chair": [ { "kind": "booking", "id": 7, "name": "Ama Owusu", "phone": "+233241234567", "status": "in_chair", "key_min": 540, "start_label": "9:00 AM", "duration_min": 35 } ],
@@ -227,7 +230,7 @@ Defaults to today. `{ "date": "...", "barbers": [ <view per active barber, displ
 `phone` and `barber_id` are optional; no `barber_id` means the walk-in chair (409 `no_walkin_chair` if none is set). 201 `{ "walkin": {entry}, "position": 2, "queue": <view> }`.
 
 #### POST /api/clerk/barbers/:id/next
-The "next" button. Finishes whoever is in this barber's chair (marks `done`), moves the first waiting person into the chair, and sends "you're next" to the person after them (walk-ins without a phone are skipped quietly: `alerted: false`). Optional body `{ "expected_in_chair": { "kind": "booking", "id": 7 } }` (or `null` for an empty chair): if the chair is not as the clerk saw it, nothing changes and the answer is 409 `stale_queue`; send it from the UI to make double taps and two clerks safe.
+The "next" button. Finishes whoever is in this barber's chair (marks `done`), moves the first waiting person into the chair, and sends "you're next" to the person after them (`alerted: false` if they have no phone or the message failed). Optional body `{ "expected_in_chair": { "kind": "booking", "id": 7 } }` (or `null` for an empty chair): if the chair is not as the clerk saw it, nothing changes and the answer is 409 `stale_queue`; send it from the UI to make double taps and two clerks safe.
 ```json
 { "completed": [ { "kind": "booking", "id": 7, "name": "Ama Owusu" } ],
   "now_in_chair": { "kind": "walkin", "id": 2, "name": "Kwabena" },
@@ -239,7 +242,7 @@ The "next" button. Finishes whoever is in this barber's chair (marks `done`), mo
 `{ "status": "in_chair" | "done" | "no_show" }`. Allowed: confirmed to `in_chair` (today only, and only if the chair is empty: 409 `chair_occupied`), `in_chair` to `done`, confirmed to `no_show`. Otherwise 409 `invalid_state`. Returns `{ "booking": { "id", "status", "barber_id", "date" } }`.
 
 #### POST /api/clerk/walkins/:id/status
-`{ "status": "left" | "done" }`. `left` from waiting or in chair, `done` from in chair. Returns `{ "walkin": { "id", "status", "barber_id", "date" } }`.
+`{ "status": "in_chair" | "left" | "done" }`. `in_chair` from waiting (today only, chair must be empty: 409 `chair_occupied`), `left` from waiting or in chair, `done` from in chair. Returns `{ "walkin": { "id", "status", "barber_id", "date" } }`.
 
 ---
 
@@ -291,7 +294,7 @@ PUT changes `name`, `phone`, `active`, or `password` (a reset: ends all that acc
 `kind`: `avg`, `avg_plus` (barber average + `minutes`) or `fixed` (`minutes`, at least 5). Editing a service affects new bookings only: existing bookings keep their price and duration. Set `active: false` to hide one instead of deleting it.
 
 #### GET /api/admin/settings, PUT /api/admin/settings
-Allowed keys: `shop_name`, `address`, `phone`, `booking_window_days` (1-180), `arrive_early_min` (0-60), `booking_mode` (`clerk` default, or `auto`). With `auto` a new public booking is `confirmed` at once and both customer and barber are alerted; with `clerk` it waits in Incoming. Switching does not change bookings already waiting. Any other key is 400.
+Allowed keys: `shop_name`, `address`, `phone`, `alert_phone` (gets a message for each new request; not public), `booking_window_days` (1-180), `arrive_early_min` (0-60), `booking_mode` (`clerk` default, or `auto`). With `auto` a new public booking is `confirmed` at once and both customer and barber are alerted; with `clerk` it waits in Incoming. Switching does not change bookings already waiting. Any other key is 400.
 
 #### PUT /api/admin/barbers/:id/permissions
 `{ can_edit_profile?, can_edit_portfolio?, can_edit_hours? }` (booleans, at least one) returns `{ barber: { id, permissions } }`. Takes effect on the barber's next request. `GET /api/admin/staff` shows `barber.permissions`. Switching an account off (`PUT /api/admin/staff/:id {active:false}`) signs that person out at once.
@@ -319,6 +322,27 @@ A barber only receives events about bookings the clerk has settled for him and a
 |---|---|
 | `GET /api/admin/backup` | Streams `barber-backup-YYYY-MM-DD.jsonl.gz`: every table's rows plus the uploaded photos. Writes a history line (`backup_download`). |
 | `GET /api/admin/backup/status` | `{last_backup_at, days_since, due, remind_after_days}`. `due` is true when there is no backup yet or the last is 7+ days old. |
-| `POST /api/admin/restore` | Body: the raw backup file (any content type, up to 300 MB). **Replaces everything** in one transaction; a bad file changes nothing (400). Returns `{ok, counts, files}`. Writes `backup_restore`. |
+| `POST /api/admin/restore` | Body: the raw backup file (any content type, up to 60 MB). **Replaces everything** in one transaction; a bad file changes nothing (400). Returns `{ok, counts, files}`. Writes `backup_restore`. |
 
 File format (version 1): gzip of JSON lines. Line 1 `{"t":"meta","app":"barber","format":1,...}`; then `{"t":"row","table":...,"row":{...}}` parents first; then `{"t":"file","name":...,"b64":...}` per photo. A backup from an older schema restores (missing columns take their defaults); one from a newer format is refused. Add any new table to `TABLES` in `src/services/backup.js`; a test fails if you forget.
+
+## Queue and timing rules (2026-12-20)
+
+- `POST /api/clerk/barbers/:id/next` never calls a booking more than 30 minutes before its time, and only sends "you're next" to someone due when the current cut ends. If nobody is due the chair is left empty. Each board queue has `next_up_due`; to seat a customer who came early, set the booking to `in_chair`.
+- `no_show` before the booked time is 409 `too_early`. Confirming a request whose time is over is 409 `time_passed`.
+- A booking in the chair blocks time from when the customer sat down, not from the booked time.
+- `est_wait_min` is never less than the time left until the booked start. `arrive_by` follows the `arrive_early_min` setting.
+- `PUT /api/admin/staff/:id` with `active: false` on a barber also returns `open_bookings`, the upcoming bookings to move or cancel.
+
+## Owner (`/owner/api`, outside any shop)
+
+Sign in with `POST /owner/api/login` `{ "password" }` (the `OWNER_PASSWORD` setting; a 12-hour cookie, ended by changing the password). Changes need `X-Requested-With: barber-app`.
+
+| Method and path | What it does |
+|---|---|
+| `GET /shops` | All shops with link, barbers, bookings in 30 days, failed messages in 7 days; and whether messages are on |
+| `POST /shops` | `{ name, slug, phone?, address?, admin_name, admin_login }`. Creates an empty shop and its first admin. Returns the password once. 409 `slug_taken` |
+| `PUT /shops/:id` | `{ active }`. Off: pages and API answer 503, data is kept |
+| `POST /shops/:id/reset-admin` | `{ login }`. New password for an admin, ends their sessions |
+| `GET /shops/:id/backup` | The shop's backup file, same format as the admin's |
+| `POST /test-message` | `{ phone }`. Sends a real message through the configured provider and returns the result |

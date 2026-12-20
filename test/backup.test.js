@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { startTestEnv } from './helpers.js';
@@ -17,7 +15,8 @@ async function download(cookie = adminC) {
 const restore = (buf, cookie = adminC) =>
   env.api('POST', '/api/admin/restore', { cookie, headers: { ...CSRF, 'content-type': 'application/gzip' }, raw: buf });
 const count = async (t) => (await env.pool.query(`SELECT count(*)::int n FROM ${t}`)).rows[0].n;
-const photoFile = () => path.join(env.config.uploadDir, 'kojo-test-photo.jpg');
+const PHOTO = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('not-really-a-picture')]);
+const savePhoto = () => env.pool.query("INSERT INTO photo_files (name, mime, bytes) VALUES ('kojo-test-photo.jpg','image/jpeg',$1)", [PHOTO]);
 
 before(async () => {
   env = await startTestEnv();
@@ -30,7 +29,7 @@ beforeEach(async () => {
   await env.reset();
   await env.pool.query('TRUNCATE audit_log RESTART IDENTITY');
   await env.pool.query('DELETE FROM portfolio');
-  rmSync(photoFile(), { force: true });
+  await env.pool.query('DELETE FROM photo_files');
 });
 
 const book = () => env.api('POST', '/api/bookings', {
@@ -59,12 +58,12 @@ describe('backup download', () => {
   });
 
   it('includes uploaded photos', async () => {
-    writeFileSync(photoFile(), Buffer.from('fake-jpeg-bytes'));
+    await savePhoto();
     await env.pool.query("INSERT INTO portfolio (barber_id, image_path, caption, sort) VALUES ($1,'kojo-test-photo.jpg','Fade',0)", [kojo]);
     const lines = gunzipSync((await download()).buf).toString().trim().split('\n').map((l) => JSON.parse(l));
     const f = lines.find((l) => l.t === 'file');
     assert.equal(f.name, 'kojo-test-photo.jpg');
-    assert.equal(Buffer.from(f.b64, 'base64').toString(), 'fake-jpeg-bytes');
+    assert.ok(Buffer.from(f.b64, 'base64').equals(PHOTO));
   });
 });
 
@@ -77,7 +76,7 @@ describe('restore', () => {
   });
 
   it('brings back deleted data, photos and settings, and fixes id counters', async () => {
-    writeFileSync(photoFile(), Buffer.from('fake-jpeg-bytes'));
+    await savePhoto();
     await env.pool.query("INSERT INTO portfolio (barber_id, image_path, caption, sort) VALUES ($1,'kojo-test-photo.jpg','Fade',0)", [kojo]);
     await book();
     await as(adminC, 'PUT', '/api/admin/settings', { booking_mode: 'auto' });
@@ -86,18 +85,18 @@ describe('restore', () => {
     await env.pool.query('TRUNCATE bookings, customers RESTART IDENTITY CASCADE');
     await env.pool.query('DELETE FROM portfolio');
     await as(adminC, 'PUT', '/api/admin/settings', { booking_mode: 'clerk' });
-    rmSync(photoFile());
+    await env.pool.query('DELETE FROM photo_files');
 
     const r = await restore(buf);
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(await count('bookings'), 1);
     assert.equal(await count('customers'), 1);
     assert.equal(await count('portfolio'), 1);
-    assert.equal(readFileSync(photoFile()).toString(), 'fake-jpeg-bytes');
+    assert.ok((await env.pool.query('SELECT bytes FROM photo_files')).rows[0].bytes.equals(PHOTO));
     assert.equal((await env.pool.query("SELECT value FROM settings WHERE key='booking_mode'")).rows[0].value, 'auto');
     // new rows after a restore must not collide with restored ids
     const again = await book().then(async () => env.api('POST', '/api/bookings', {
-      body: { barber_id: kojo, service_id: haircut, date: '2030-01-08', start_min: 610, name: 'Kofi', phone: '0201112222' },
+      body: { barber_id: kojo, service_id: haircut, date: '2030-01-08', start_min: 620, name: 'Kofi', phone: '0201112222' },
     }));
     assert.equal(again.status, 201, JSON.stringify(again.body));
   });
@@ -137,12 +136,14 @@ describe('restore', () => {
     assert.equal(await count('bookings'), 1);
   });
 
-  it('ignores unknown tables and refuses photo names that escape the upload folder', async () => {
+  it('ignores unknown tables and refuses photo names that are not plain file names', async () => {
     const lines = gunzipSync((await download()).buf).toString().trim().split('\n');
     lines.push(JSON.stringify({ t: 'file', name: '../evil.txt', b64: Buffer.from('x').toString('base64') }));
     const r = await restore(gzipSync(lines.join('\n') + '\n'));
     assert.equal(r.status, 400);
-    assert.ok(!existsSync(path.join(env.config.uploadDir, '..', 'evil.txt')));
+    assert.equal(await count('photo_files'), 0);
+    const lines3 = [...lines.slice(0, -1), JSON.stringify({ t: 'file', name: 'page.jpg', b64: Buffer.from('<html><script>').toString('base64') })];
+    assert.equal((await restore(gzipSync(lines3.join('\n') + '\n'))).status, 400, 'only real images are restored');
     const lines2 = gunzipSync((await download()).buf).toString().trim().split('\n');
     lines2.push(JSON.stringify({ t: 'row', table: 'pg_user', row: { x: 1 } }));
     assert.equal((await restore(gzipSync(lines2.join('\n') + '\n'))).status, 400);
@@ -161,9 +162,9 @@ describe('restore', () => {
 
 describe('coverage', () => {
   it('lists every table in the database, so nothing is left out of a backup', async () => {
-    const { TABLES } = await import('../src/services/backup.js');
+    const { FILES_TABLE, TABLES } = await import('../src/services/backup.js');
     const q = await env.pool.query("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type='BASE TABLE'");
-    assert.deepEqual(q.rows.map((r) => r.table_name).sort(), [...TABLES].sort());
+    assert.deepEqual(q.rows.map((r) => r.table_name).sort(), [...TABLES, FILES_TABLE].sort());
   });
 });
 

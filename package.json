@@ -2,7 +2,7 @@
   "name": "barber-app",
   "version": "1.0.0",
   "private": true,
-  "description": "Backend for a barber-shop booking and live-queue web app",
+  "description": "Hosted booking and live queue for barber shops",
   "type": "module",
   "engines": {
     "node": ">=22.9"
@@ -10,8 +10,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.js",
     "dev": "node --env-file-if-exists=.env --watch src/server.js",
-    "migrate": "node --env-file-if-exists=.env src/migrate.js",
-    "seed": "node --env-file-if-exists=.env src/seed.js",
+    "demo": "node --env-file-if-exists=.env scripts/demo-seed.js",
     "test": "node --test --test-concurrency=1 \"test/**/*.test.js\""
   },
   "dependencies": {

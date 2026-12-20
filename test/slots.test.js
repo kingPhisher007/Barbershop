@@ -34,14 +34,14 @@ describe('serviceDuration', () => {
 });
 
 describe('getSlots grid', () => {
-  it('steps by the barber average cut and starts at opening', () => {
+  it('steps by the barber average cut plus the gap and starts at opening', () => {
     const s = slots();
     assert.equal(s[0].start_min, 540);
-    assert.equal(s[1].start_min, 575);
-    assert.equal(s[2].start_min, 610);
-    for (let i = 1; i < s.length; i++) assert.equal(s[i].start_min - s[i - 1].start_min, 35);
+    assert.equal(s[1].start_min, 580);
+    assert.equal(s[2].start_min, 620);
+    for (let i = 1; i < s.length; i++) assert.equal(s[i].start_min - s[i - 1].start_min, 40);
     assert.equal(s[0].label, '9:00 AM');
-    assert.equal(s[1].label, '9:35 AM');
+    assert.equal(s[1].label, '9:40 AM');
     assert.equal(s[0].end_min, 575);
   });
 
@@ -49,26 +49,26 @@ describe('getSlots grid', () => {
     const s = slots();
     const last = s.at(-1);
     assert.ok(last.start_min + 35 + 5 <= 1080);
-    assert.ok(last.start_min + 35 + 35 + 5 > 1080, 'one more step would not fit');
-    assert.equal(s.length, 15);
+    assert.ok(last.start_min + 40 + 35 + 5 > 1080, 'one more step would not fit');
+    assert.equal(s.length, 13);
   });
 
   it('longer services shrink the tail of the day but not the step', () => {
     const s = slots({ durationMin: 50 }); // haircut + beard
-    assert.equal(s[1].start_min - s[0].start_min, 35);
+    assert.equal(s[1].start_min - s[0].start_min, 40);
     assert.ok(s.at(-1).start_min + 50 + 5 <= 1080);
     assert.equal(s[0].end_min, 590);
   });
 
   it('a different barber step changes the grid', () => {
     const s = slots({ barber: { avg_cut_min: 30, buffer_min: 5 }, durationMin: 30 });
-    assert.equal(s[1].start_min - s[0].start_min, 30);
+    assert.equal(s[1].start_min - s[0].start_min, 35);
   });
 
-  it('buffer defaults to 5 and a zero buffer fits one more slot', () => {
+  it('buffer defaults to 5 and a zero buffer fits more slots', () => {
     const a = slots({ barber: { avg_cut_min: 30 }, durationMin: 30 });
     const b = slots({ barber: { avg_cut_min: 30, buffer_min: 0 }, durationMin: 30 });
-    assert.equal(a.length, 17); // 540..1040: last start s where s+35<=1080 -> s<=1045 -> 16 steps +1
+    assert.equal(a.length, 15); // 35 min steps: 540..1030
     assert.equal(b.length, 18);
   });
 
@@ -97,7 +97,7 @@ describe('getSlots closed days and time off', () => {
     assert.deepEqual(slots({ timeOff: [{ date: TUE, reason: 'family' }] }), []);
   });
   it('time off on another day does not matter', () => {
-    assert.equal(slots({ timeOff: [MON] }).length, 15);
+    assert.equal(slots({ timeOff: [MON] }).length, 13);
   });
   it('empty hours list means closed', () => {
     assert.deepEqual(slots({ hours: [] }), []);
@@ -107,35 +107,35 @@ describe('getSlots closed days and time off', () => {
 describe('getSlots overlap with bookings', () => {
   const avail = (s) => s.filter((x) => x.available).map((x) => x.start_min);
 
-  it('flags the booked slot and the slot its buffer touches, but keeps them listed', () => {
+  it('flags only the booked slot: the next one starts when the gap ends', () => {
     const s = slots({ bookings: [{ start_min: 540, duration_min: 35 }] });
     assert.equal(s[0].available, false); // 9:00 booked
-    assert.equal(s[1].available, false); // 9:35 starts inside 9:00-9:40 (35 + 5 buffer)
-    assert.equal(s[2].available, true); // 10:10 free
-    assert.equal(s.length, 15);
+    assert.equal(s[1].available, true); // 9:40, right after 35 + 5 buffer
+    assert.equal(s[2].available, true);
+    assert.equal(s.length, 13);
   });
 
-  it('a booking ending exactly where the next slot starts leaves it free', () => {
-    // booked 9:00 for 30 min with buffer 5 -> occupies until 9:35, slot 9:35 free
-    const s = slots({ bookings: [{ start_min: 540, duration_min: 30 }] });
-    assert.equal(s[1].available, true);
+  it('back-to-back booking fills the whole day', () => {
+    const bookings = [];
+    for (let s; (s = nextFree(slots({ bookings })));) bookings.push({ start_min: s.start_min, duration_min: 35 });
+    assert.equal(bookings.length, 13); // 9 hours of 40 min turns, none wasted
   });
 
   it('a long booking blocks several slots', () => {
-    const s = slots({ bookings: [{ start_min: 575, duration_min: 90 }] }); // 9:35..11:10
-    assert.equal(avail(s)[0], 680);
-    assert.equal(s.find((x) => x.start_min === 540).available, false, '9:00+40 overlaps 9:35 start');
-    assert.equal(s.find((x) => x.start_min === 575).available, false);
-    assert.equal(s.find((x) => x.start_min === 610).available, false);
-    assert.equal(s.find((x) => x.start_min === 645).available, false);
-    assert.equal(s.find((x) => x.start_min === 680).available, true);
+    const s = slots({ bookings: [{ start_min: 580, duration_min: 90 }] }); // 9:40..11:10, +5
+    assert.equal(avail(s)[0], 540);
+    assert.equal(s.find((x) => x.start_min === 540).available, true, '9:00+40 ends as it starts');
+    assert.equal(s.find((x) => x.start_min === 580).available, false);
+    assert.equal(s.find((x) => x.start_min === 620).available, false);
+    assert.equal(s.find((x) => x.start_min === 660).available, false);
+    assert.equal(s.find((x) => x.start_min === 700).available, true);
   });
 
   it('a longer requested service is blocked by a booking later in its span', () => {
-    const s = slots({ durationMin: 50, bookings: [{ start_min: 610, duration_min: 35 }] });
-    // 9:35 + 50 + 5 = 10:30 overlaps booking at 10:10
-    assert.equal(s.find((x) => x.start_min === 575).available, false);
-    assert.equal(s.find((x) => x.start_min === 540).available, true, '9:00 + 50 + 5 buffer ends 9:55, before 10:10');
+    const s = slots({ durationMin: 50, bookings: [{ start_min: 620, duration_min: 35 }] });
+    // 9:40 + 50 + 5 = 10:35 overlaps booking at 10:20
+    assert.equal(s.find((x) => x.start_min === 580).available, false);
+    assert.equal(s.find((x) => x.start_min === 540).available, true, '9:00 + 50 + 5 buffer ends 9:55, before 10:20');
   });
 
   it('bookings on other times do not affect free slots', () => {
@@ -149,16 +149,16 @@ describe('getSlots today cutoff', () => {
   it('requires start >= now + 10 minutes', () => {
     const s = slots({ date: MON, now: at('09:35') }); // cutoff 9:45
     assert.equal(s.find((x) => x.start_min === 540).available, false);
-    assert.equal(s.find((x) => x.start_min === 575).available, false);
-    assert.equal(s.find((x) => x.start_min === 610).available, true); // 10:10
+    assert.equal(s.find((x) => x.start_min === 580).available, false);
+    assert.equal(s.find((x) => x.start_min === 620).available, true); // 10:20
   });
   it('exactly 10 minutes ahead is allowed, 9 is not', () => {
-    assert.equal(slots({ date: MON, now: at('09:25') }).find((x) => x.start_min === 575).available, true);
-    assert.equal(slots({ date: MON, now: at('09:26') }).find((x) => x.start_min === 575).available, false);
+    assert.equal(slots({ date: MON, now: at('09:30') }).find((x) => x.start_min === 580).available, true);
+    assert.equal(slots({ date: MON, now: at('09:31') }).find((x) => x.start_min === 580).available, false);
   });
   it('after closing everything is unavailable but still listed', () => {
     const s = slots({ date: MON, now: at('19:00') });
-    assert.equal(s.length, 15);
+    assert.equal(s.length, 13);
     assert.ok(s.every((x) => !x.available));
   });
   it('past dates are fully unavailable; future dates ignore the clock', () => {
@@ -170,8 +170,8 @@ describe('getSlots today cutoff', () => {
 describe('nextFree', () => {
   it('returns the first available slot, honoring fromMin', () => {
     const s = slots({ bookings: [{ start_min: 540, duration_min: 35 }] });
-    assert.equal(nextFree(s).start_min, 610);
-    assert.equal(nextFree(s, 700).start_min, 715);
+    assert.equal(nextFree(s).start_min, 580);
+    assert.equal(nextFree(s, 710).start_min, 740);
   });
   it('returns null when nothing is free', () => {
     assert.equal(nextFree([]), null);

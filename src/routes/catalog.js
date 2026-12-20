@@ -3,7 +3,7 @@ import { badRequest } from '../middleware/errors.js';
 import * as V from '../middleware/validate.js';
 import { slotsFor } from '../services/availability.js';
 import { assertBookableDate, loadBarber, loadService, walkinChairError } from '../services/catalog.js';
-import { nextFree, serviceDuration } from '../services/slots.js';
+import { nextFree, serviceDuration, slotStep } from '../services/slots.js';
 import { fmtPrice, fmtTime, initials, todayStr } from '../util/dates.js';
 
 /** GET /api/barbers, /api/barbers/:id, /api/services, /api/barbers/:id/slots */
@@ -102,7 +102,7 @@ export function createCatalogRouter(ctx) {
       service_id: service.id,
       date,
       duration_min: duration,
-      step_min: barber.avg_cut_min,
+      step_min: slotStep(barber),
       slots,
     });
   });

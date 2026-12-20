@@ -1,7 +1,7 @@
 import { api, ApiError } from '../api.js';
 import { fill, h, icon } from '../dom.js';
 import { addDays, dayNumber, fmtTime, longDate, todayStr, weekdayOf, weekdayShort } from '../format.js';
-import { setCustomerToken } from '../store.js';
+import { rememberBooking, setCustomerToken } from '../store.js';
 
 const DAYS_STEP = 7;
 
@@ -132,29 +132,30 @@ export async function bookView(root, { shop, query, setTitle }) {
         h('div', null, 'Total', h('small', null, 'Pay after your cut. No deposit.')),
         h('span', { class: 'amount' }, svc?.price_label ?? '')),
       h('div', { class: 'field' }, h('label', { for: 'name' }, 'Your name'), nameInput, h('div', { class: 'error', id: 'name-err' }, S.fieldErrors.name || '')),
-      h('div', { class: 'field' }, h('label', { for: 'phone' }, 'Your WhatsApp number'), phoneInput,
-        h('div', { class: 'hint', id: 'phone-hint' }, 'We send your alerts here.'),
+      h('div', { class: 'field' }, h('label', { for: 'phone' }, 'Your phone number'), phoneInput,
+        h('div', { class: 'hint', id: 'phone-hint' }, shop.messages ? 'We text you about this booking.' : 'So the shop can reach you about this booking.'),
         h('div', { class: 'error', id: 'phone-err' }, S.fieldErrors.phone || '')),
       S.formError && h('div', { class: 'form-error', role: 'alert' }, S.formError),
       submit,
-      h('p', { class: 'fine' }, `${first()} confirms your time. You get a message when that happens, and again when you're next.`));
+      h('p', { class: 'fine' }, `${shop.messages ? 'You get a text when the shop confirms your time, and again when you\'re next.' : 'The shop confirms your time. Your booking page shows the answer.'} The shop keeps your name and number to manage your bookings.`));
   }
 
   const row = (k, v) => h('div', { class: 'row' }, h('span', null, k), h('span', null, v));
 
   function renderSuccess() {
     const { booking, manage_token: token } = S.result;
+    const confirmed = booking.status === 'confirmed'; // the shop can be set to confirm at once
     const steps = [
-      ['Request sent', `${first()} gets an alert now`, true],
-      ['Barber confirms', 'You get a WhatsApp message', false],
-      ['You\'re next', 'Alert when it is nearly your turn', false],
+      ['Request sent', 'The shop has your request', true],
+      ['Shop confirms', confirmed ? 'Your time is held' : shop.messages ? 'You get a text' : 'Shown on your booking page', confirmed],
+      ['You\'re next', shop.messages ? 'You get a text when it is nearly your turn' : 'Your booking page shows your place in line', false],
       ['Cut done', 'Pay at the shop', false],
     ];
     fill(aside, h('div', { class: 'success' },
       h('div', { class: 'success-top' },
         h('div', { class: 'check' }, icon('check', 34)),
-        h('h2', { tabindex: '-1', id: 'sent-title' }, 'Request sent'),
-        h('p', null, `${first()} will confirm shortly.`, h('br'), `${longDate(booking.date)} at ${booking.start_label}`)),
+        h('h2', { tabindex: '-1', id: 'sent-title' }, confirmed ? 'Booking confirmed' : 'Request sent'),
+        h('p', null, confirmed ? `You are booked with ${first()}.` : 'The shop will confirm shortly.', h('br'), `${longDate(booking.date)} at ${booking.start_label}`)),
       h('div', { class: 'timeline' }, steps.map(([label, sub, done]) => h('div', { class: `tl${done ? ' done' : ''}` },
         h('div', { class: 'tl-rail' }, h('div', { class: 'tl-dot' }), h('div', { class: 'tl-line' })),
         h('div', { class: 'tl-text' }, h('b', null, label), h('span', null, sub))))),
@@ -254,7 +255,8 @@ export async function bookView(root, { shop, query, setTitle }) {
         barber_id: S.barberId, service_id: S.serviceId, date: S.date, start_min: slot.start_min,
         name: S.name.trim(), phone: S.phone.trim(),
       });
-      setCustomerToken(res.customer_token);
+      if (res.customer_token) setCustomerToken(res.customer_token);
+      rememberBooking(res.manage_token);
       S.result = res;
       S.submitting = false;
       renderAside();
@@ -292,7 +294,7 @@ export async function bookView(root, { shop, query, setTitle }) {
   // ---------- first paint ----------
   fill(root, h('div', { class: 'wrap page' },
     h('a', { class: 'crumb', href: '/' }, icon('back', 16), 'Back to the shop'),
-    h('div', { class: 'page-title' }, h('h1', null, 'Pick a barber. ', h('span', null, 'Pick a time.'))),
+    h('div', { class: 'page-title' }, h('h1', null, 'Book a ', h('span', null, 'cut'))),
     h('div', { class: 'book-layout' }, h('div', { class: 'book-steps' }, secBarber, secService, secDay, secTime), aside)));
   renderBarbers();
   renderTime();

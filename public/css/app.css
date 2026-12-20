@@ -80,47 +80,17 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .site-nav { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; font-size: 14px; font-weight: 500; }
 .site-nav a[aria-current='page'] { color: var(--accent); }
 
-/* Hero */
-.hero { padding-top: 48px; padding-bottom: 72px; display: flex; flex-wrap: wrap; gap: 56px; align-items: stretch; }
-.hero-copy { flex: 1 1 560px; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 32px; }
-.eyebrow { display: flex; align-items: center; gap: 14px; font-size: 13px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); }
-.eyebrow::before { content: ''; width: 40px; height: 1px; background: var(--accent); }
-.hero h1 { font-family: var(--display); font-weight: 700; font-size: clamp(64px, 10vw, 152px); line-height: .88; text-transform: uppercase; letter-spacing: -.005em; }
-.hero h1 span { display: block; color: var(--accent); }
-.hero-lede { max-width: 520px; font-size: 18px; line-height: 1.6; color: var(--muted); }
-.hero-actions { display: flex; gap: 14px; flex-wrap: wrap; }
-.hero-steps { display: flex; gap: 36px; flex-wrap: wrap; padding-top: 28px; border-top: 1px solid var(--line); }
-.hero-steps div { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--muted); }
-.hero-steps b { font-family: var(--display); font-size: 34px; line-height: 1; color: var(--accent); }
-
-.hero-visual {
-  flex: 1 1 420px; min-width: 0; position: relative; min-height: 560px; border-radius: 28px; border: 1px solid var(--line); overflow: hidden;
-  background: repeating-linear-gradient(135deg, #171411 0 16px, #1D1915 16px 32px);
-}
-.hero-visual::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 10px; background: var(--pole); }
-.next-free { position: absolute; right: 28px; top: 28px; background: var(--bg); border: 1px solid var(--accent); border-radius: 16px; padding: 14px 18px; display: flex; flex-direction: column; gap: 2px; }
-.next-free small { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-.next-free strong { font-family: var(--display); font-size: 34px; line-height: 1.1; color: var(--accent); }
-.hero-initials {
-  position: absolute; left: 34px; top: 50%; transform: translateY(-62%); font-family: var(--display); font-weight: 700; font-size: clamp(120px, 18vw, 240px);
-  line-height: 1; letter-spacing: .02em; color: transparent; -webkit-text-stroke: 1px var(--line-strong); user-select: none;
-}
-.alert-card { position: absolute; left: 34px; right: 28px; bottom: 28px; display: flex; gap: 14px; align-items: flex-start; background: var(--text); color: var(--bg); border-radius: 18px; padding: 18px; }
-.alert-card .bell { width: 40px; height: 40px; border-radius: 12px; background: var(--bg); color: var(--accent); display: flex; align-items: center; justify-content: center; flex: none; }
-.alert-card .row { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5C554B; }
-.alert-card p { font-size: 15px; font-weight: 500; line-height: 1.4; margin-top: 4px; }
-
-/* Ticker strip */
-.strip { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.strip .wrap { padding-top: 18px; padding-bottom: 18px; display: flex; flex-wrap: wrap; gap: 10px 22px; font-family: var(--display); font-weight: 700; font-size: 22px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-.strip .sep { color: var(--accent); }
+/* Shop name, address and the Book button */
+.shop-intro { padding-top: 40px; display: flex; flex-direction: column; align-items: flex-start; gap: 22px; }
+.shop-intro h1 { font-family: var(--display); font-weight: 700; font-size: clamp(52px, 8vw, 104px); line-height: .92; text-transform: uppercase; overflow-wrap: anywhere; }
+.shop-facts { display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 17px; color: var(--muted); }
+.shop-facts a { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
 
 /* Sections */
-.section { padding-top: 88px; padding-bottom: 24px; }
-.section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 40px; }
-.section-head h2 { font-family: var(--display); font-weight: 700; font-size: clamp(44px, 6vw, 80px); line-height: .92; text-transform: uppercase; }
+.section { padding-top: 64px; padding-bottom: 24px; }
+.section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; margin-bottom: 28px; }
+.section-head h2 { font-family: var(--display); font-weight: 700; font-size: clamp(38px, 5vw, 60px); line-height: .92; text-transform: uppercase; }
 .section-head p { max-width: 420px; color: var(--muted); }
-.kicker { font-size: 13px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; color: var(--accent); margin-bottom: 12px; }
 
 /* Barber cards */
 .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
@@ -142,18 +112,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .note-box svg { color: var(--accent); flex: none; }
 .note-box b { color: var(--text); font-weight: 600; }
 
-/* Steps */
-.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0; border-top: 1px solid var(--line); }
-.step { padding: 28px 28px 28px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; }
-.step b { font-family: var(--display); font-size: 48px; line-height: 1; color: var(--accent); }
-.step h3 { font-family: var(--display); font-size: 28px; line-height: 1; text-transform: uppercase; }
-.step p { color: var(--muted); font-size: 15px; max-width: 32ch; }
-
 /* Services */
-.services { display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start; }
-.services-intro { flex: 1 1 340px; display: flex; flex-direction: column; gap: 18px; }
-.services-intro h2 { font-family: var(--display); font-weight: 700; font-size: clamp(44px, 6vw, 80px); line-height: .92; text-transform: uppercase; }
-.services-intro p { color: var(--muted); max-width: 40ch; }
 .price-list { flex: 1 1 460px; min-width: 0; border-top: 1px solid var(--line); }
 .price-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 20px 0; border-bottom: 1px solid var(--line); }
 .price-row h3 { font-size: 20px; font-weight: 600; font-family: var(--body); }
@@ -311,13 +270,10 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .site-nav { gap: 18px; width: 100%; justify-content: space-between; }
   .site-nav a:not([data-nav]):not(.btn) { display: none; }
   .site-header { padding-top: 16px; padding-bottom: 8px; }
-  .hero { padding-top: 24px; padding-bottom: 48px; gap: 36px; }
-  .hero-visual { min-height: 420px; }
   .section { padding-top: 64px; }
   .summary { position: static; padding: 22px; }
   .book-steps { gap: 44px; }
   .btn { height: 54px; }
-  .strip .wrap { font-size: 18px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -338,7 +294,7 @@ a, button, summary, label, select, input, textarea { touch-action: manipulation;
   /* The full-screen film grain repaints on every scroll frame, which is slow on cheaper phones */
   body::before { display: none; }
   /* Everything you press is at least 44px tall */
-  .brand, .crumb, .more-days, .link, .site-nav a, .site-footer a, .tel, .contact a { display: inline-flex; align-items: center; min-height: 44px; }
+  .brand, .crumb, .more-days, .link, .site-nav a, .site-footer a, .tel, .contact a, .shop-facts a { display: inline-flex; align-items: center; min-height: 44px; }
   .more summary, .barber-card > summary { min-height: 44px; }
   .more summary { padding: 12px 0; }
   .check { min-height: 44px; }

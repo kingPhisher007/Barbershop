@@ -1,7 +1,7 @@
 import { assertProductionConfig, loadConfig } from './config.js';
 import { createPool } from './db.js';
-import { migrate } from './migrate.js';
-import { createApp } from './app.js';
+import { createPlatform } from './platform/app.js';
+import { migrateAll } from './platform/shops.js';
 
 const config = loadConfig();
 try {
@@ -12,14 +12,14 @@ try {
 }
 
 const pool = createPool(config);
-await migrate(pool);
-const app = createApp(pool, config);
+const count = await migrateAll(pool);
+const app = createPlatform(pool, config);
 const server = app.listen(config.port, () => {
-  console.log(`barber-app listening on :${config.port} (${config.nodeEnv}, alerts: ${config.alertProvider})`);
+  console.log(`barber-app listening on :${config.port} (${config.nodeEnv}, ${count} shop(s), messages: ${config.messagesOn ? config.alertProvider : 'off'})`);
 });
 
 async function shutdown() {
-  app.locals.ctx.events.close();
+  app.locals.shops.close();
   server.close(async () => {
     await pool.end().catch(() => {});
     process.exit(0);

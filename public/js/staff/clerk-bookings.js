@@ -58,7 +58,7 @@ function moveForm(b, { barbers, done }) {
     error.hidden = true;
     try {
       await staff.rescheduleBooking(b.id, { barber_id: Number(barber.value), date: date.value, start_min: start });
-      toast(`Moved. ${first(b.customer.name)} has been told.`, 'good');
+      toast(b.status === 'confirmed' ? await say('Moved.', first(b.customer.name)) : `Moved. Confirm it to tell ${first(b.customer.name)}.`, 'good');
       await done();
     } catch (e) {
       error.textContent = e.code === 'slot_unavailable' ? 'That time was just taken. Pick another.' : e.message;
@@ -84,6 +84,12 @@ function reasonForm({ label, placeholder, act }) {
   return h('div', { class: 'inline-form' }, field(nextId('reason'), 'Reason (the customer sees it)', reason), error, go);
 }
 
+/** What happened, and whether the customer gets a text about it. The barber sees it on their schedule either way. */
+async function say(done, customer) {
+  const { messages } = await api.shop();
+  return messages ? `${done} ${customer} gets a text.` : `${done} Texts are off, so let ${customer} know.`;
+}
+
 /** One booking as a card with the clerk's actions. ctx: {barbers, reload, incoming} */
 function bookingCard(b, ctx) {
   const box = h('div', { class: 'inline-slot' });
@@ -100,7 +106,7 @@ function bookingCard(b, ctx) {
     ok.addEventListener('click', () => busy(ok, '...', async () => {
       try {
         await staff.confirmBooking(b.id);
-        toast(`Confirmed. ${first(b.customer.name)} and ${first(b.barber.display_name)} have been told.`, 'good');
+        toast(await say('Confirmed.', first(b.customer.name)), 'good');
       } catch (e) { toast(e.code === 'invalid_state' ? 'That booking was already decided.' : e.message, 'bad'); }
       await ctx.reload();
     }));
@@ -112,13 +118,13 @@ function bookingCard(b, ctx) {
   if (b.status === 'requested') {
     actions.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', onClick: () => open('decline', () => reasonForm({
       label: 'Decline and tell customer', placeholder: 'For example: Kojo is out that afternoon',
-      act: async (reason) => { await staff.declineBooking(b.id, reason); toast(`Declined. ${first(b.customer.name)} has been told.`, 'good'); await afterAction(); },
+      act: async (reason) => { await staff.declineBooking(b.id, reason); toast(await say('Declined.', first(b.customer.name)), 'good'); await afterAction(); },
     })) }, 'Decline'));
   }
   if (b.status === 'confirmed') {
     actions.push(h('button', { class: 'btn btn-ghost btn-small', type: 'button', onClick: () => open('cancel', () => reasonForm({
       label: 'Cancel booking', placeholder: 'Optional',
-      act: async (reason) => { await staff.cancelBooking(b.id, reason); toast('Cancelled. Both have been told.', 'good'); await afterAction(); },
+      act: async (reason) => { await staff.cancelBooking(b.id, reason); toast(await say('Cancelled.', first(b.customer.name)), 'good'); await afterAction(); },
     })) }, 'Cancel booking'));
   }
 
@@ -237,7 +243,7 @@ function newBookingForm({ barbers, date: startDate, done }) {
     await busy(save, 'Booking', async () => {
       try {
         await staff.createBooking({ barber_id: Number(barber.value), service_id: Number(service.value), date: date.value, start_min: start, name: name.value.trim(), phone: phone.value.trim() });
-        toast(`Booked. ${first(name.value)} and the barber have been told.`, 'good');
+        toast(await say('Booked.', first(name.value)), 'good');
         await done();
       } catch (err) {
         error.textContent = err.code === 'slot_unavailable' ? 'That time was just taken. Pick another.' : err.message;

@@ -1,29 +1,20 @@
+# The database is not here: DATABASE_URL points at Supabase (see README, "Going live").
 services:
   - type: web
-    name: barber-app
+    name: Barbershop
     runtime: docker
-    plan: starter
+    plan: starter # the free plan sleeps when idle, so the first customer of the day waits up to a minute
     healthCheckPath: /api/health
-    disk:
-      name: uploads
-      mountPath: /data/uploads
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
-        fromDatabase:
-          name: barber-db
-          property: connectionString
-      - key: JWT_SECRET
-        generateValue: true
-      - key: SHOP_NAME
-        value: The Barber Shop
-      - key: ALERT_PROVIDER
-        value: console
+        sync: false
       - key: DATABASE_SSL
         value: "true"
-databases:
-  - name: barber-db
-    plan: basic-256mb
-    postgresMajorVersion: "16"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OWNER_PASSWORD
+        sync: false
+      - key: ALERT_PROVIDER
+        value: console

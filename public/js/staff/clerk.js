@@ -11,7 +11,7 @@ const ordinal = (n) => {
 const firstName = (s) => String(s).split(' ')[0];
 
 /** The live queue board. Returns {refresh, cleanup}; the desk owns the live connection and calls refresh. */
-export async function queuePanel(root) {
+export async function queuePanel(root, { shop }) {
   let board = [];
   let busyNext = new Set(); // barber ids with a "next" in flight
   const grid = h('div', { class: 'board' });
@@ -27,7 +27,7 @@ export async function queuePanel(root) {
   // ---------- walk-in form ----------
   function drawAddForm() {
     const name = h('input', { type: 'text', maxlength: '60', autocomplete: 'off' });
-    const phone = h('input', { type: 'tel', inputmode: 'tel', placeholder: 'Optional, so we can tell them', autocomplete: 'off' });
+    const phone = h('input', { type: 'tel', inputmode: 'tel', placeholder: 'Optional', autocomplete: 'off' });
     const select = h('select', null, board.map((b) => h('option', { value: b.barber.id, selected: b.barber.is_walkin_chair }, `${b.barber.display_name}${b.barber.is_walkin_chair ? ' (walk-in chair)' : ''}`)));
     const error = h('div', { class: 'form-error', role: 'alert', hidden: true });
     const submit = h('button', { class: 'btn', type: 'submit' }, 'Add to queue');
@@ -61,7 +61,7 @@ export async function queuePanel(root) {
   }
 
   // ---------- one barber ----------
-  function waitingRow(entry, index) {
+  function waitingRow(entry, index, chairEmpty) {
     const isBooking = entry.kind === 'booking';
     const action = isBooking
       ? confirmButton({ label: 'No show', confirmLabel: 'Tap again: no show', onConfirm: async () => { await act(() => staff.bookingStatus(entry.id, 'no_show'), `${firstName(entry.name)} marked as no show`); } })
@@ -72,18 +72,25 @@ export async function queuePanel(root) {
         h('div', { class: 'req-name' }, entry.name, index === 0 && h('span', { class: 'badge badge-inline' }, 'Next')),
         h('div', { class: 'muted' }, isBooking ? `Booked for ${entry.start_label}, ${entry.duration_min} min` : `Walk-in, arrived ${entry.arrival_label}`),
         entry.phone ? h('a', { class: 'tel', href: telHref(entry.phone) }, entry.phone) : h('span', { class: 'muted' }, 'No phone')),
-      action);
+      h('div', { class: 'wait-actions' },
+        chairEmpty && index > 0 && h('button', { class: 'btn btn-ghost btn-small', type: 'button', onClick: () => seat(entry) }, 'Start now'),
+        action));
   }
 
   function barberCard(q) {
     const { barber } = q;
     const inChair = q.in_chair[0] || null;
     const upNext = q.waiting[0] || null;
+    const due = Boolean(upNext) && q.next_up_due; // a booking still far off is not called by Next
+    const seatEarly = !inChair && upNext && !due;
     const label = inChair
-      ? (upNext ? `Finish ${firstName(inChair.name)} and call ${firstName(upNext.name)}` : `Finish ${firstName(inChair.name)}`)
-      : (upNext ? `Call ${firstName(upNext.name)} to the chair` : 'Nobody waiting');
+      ? (due ? `Finish ${firstName(inChair.name)} and call ${firstName(upNext.name)}` : `Finish ${firstName(inChair.name)}`)
+      : seatEarly ? `${firstName(upNext.name)} is here early: start now`
+        : (upNext ? `Call ${firstName(upNext.name)} to the chair` : 'Nobody waiting');
     const nextBtn = h('button', { class: 'btn btn-block next-btn', type: 'button', disabled: (!inChair && !upNext) || busyNext.has(barber.id) }, busyNext.has(barber.id) ? 'Working' : label);
-    nextBtn.addEventListener('click', () => callNext(q));
+    nextBtn.addEventListener('click', () => (seatEarly
+      ? busy(nextBtn, 'Working', () => seat(upNext))
+      : callNext(q)));
 
     return h('section', { class: `bcard${barber.is_walkin_chair ? ' walkin' : ''}`, 'aria-label': barber.display_name },
       h('header', { class: 'bcard-head' },
@@ -100,7 +107,7 @@ export async function queuePanel(root) {
       h('div', { class: 'waiting' },
         h('small', null, q.waiting.length ? `Waiting (${q.waiting.length})` : 'Waiting'),
         q.waiting.length
-          ? h('ol', { class: 'wait-list' }, q.waiting.map(waitingRow))
+          ? h('ol', { class: 'wait-list' }, q.waiting.map((e, i) => waitingRow(e, i, !inChair)))
           : h('div', { class: 'muted' }, 'No one is waiting.')));
   }
 
@@ -133,6 +140,9 @@ export async function queuePanel(root) {
     await load().catch(() => {});
   }
 
+  // Puts one waiting person in an empty chair, whatever their place in line.
+  const seat = (entry) => act(() => (entry.kind === 'booking' ? staff.bookingStatus : staff.walkinStatus)(entry.id, 'in_chair'), `${firstName(entry.name)} is in the chair`);
+
   async function callNext(q) {
     const id = q.barber.id;
     if (busyNext.has(id)) return;
@@ -145,11 +155,11 @@ export async function queuePanel(root) {
       if (res.completed[0]) parts.push(`${firstName(res.completed[0].name)} is done.`);
       if (res.now_in_chair) parts.push(`${firstName(res.now_in_chair.name)} is in the chair.`);
       if (res.alerted_next) {
-        parts.push(res.alerted_next.alerted
+        parts.push(!shop.messages ? `${firstName(res.alerted_next.name)} is next. Let them know.` : res.alerted_next.alerted
           ? `${firstName(res.alerted_next.name)} has been told they are next.`
-          : `${firstName(res.alerted_next.name)} has no phone number. Call them in.`);
+          : `${firstName(res.alerted_next.name)} could not be sent a text. Call them in.`);
       }
-      toast(parts.join(' ') || 'Queue is empty.', res.alerted_next && !res.alerted_next.alerted ? '' : 'good');
+      toast(parts.join(' ') || 'Nobody is due yet.', res.alerted_next && !res.alerted_next.alerted ? '' : 'good');
       busyNext.delete(id);
       applyQueue(res.queue);
     } catch (e) {

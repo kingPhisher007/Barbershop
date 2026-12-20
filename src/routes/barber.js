@@ -1,6 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { unlink, writeFile } from 'node:fs/promises';
-import path from 'node:path';
 import { Router } from 'express';
 import multer from 'multer';
 import { withTx } from '../db.js';
@@ -9,20 +7,12 @@ import * as V from '../middleware/validate.js';
 import { actorOf, recordAudit } from '../services/audit.js';
 import { addTimeOff, hoursView, parseHours, removeTimeOff, replaceHours } from '../services/barber-schedule.js';
 import { BOOKING_SELECT, serializeBooking } from '../services/bookings.js';
+import { sniffImage } from '../util/images.js';
 import { fmtTime, initials, todayStr } from '../util/dates.js';
 
-export { parseHours };
-export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+export { parseHours, sniffImage };
+export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 export const MAX_PORTFOLIO_ITEMS = 24;
-
-/** Identify an image by its leading bytes. Returns {ext, mime} or null. Never trusts filename or client mimetype. */
-export function sniffImage(buf) {
-  if (!Buffer.isBuffer(buf) || buf.length < 12) return null;
-  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { ext: 'jpg', mime: 'image/jpeg' };
-  if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: 'png', mime: 'image/png' };
-  if (buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return { ext: 'webp', mime: 'image/webp' };
-  return null;
-}
 
 const profileView = (b) => ({
   id: b.id,
@@ -38,7 +28,7 @@ const profileView = (b) => ({
 
 /** Mounted at /api/barber behind guard('barber'). Every query is scoped to req.user.barberId (taken from the DB). */
 export function createBarberRouter(ctx) {
-  const { pool, config, alerts, events } = ctx;
+  const { pool, events } = ctx;
   const r = Router();
 
   // Everything below acts on the caller's own barber row only.
@@ -188,15 +178,11 @@ export function createBarberRouter(ctx) {
 
     // Server-generated name; the client's filename and mimetype are ignored entirely.
     const filename = `${randomBytes(16).toString('hex')}.${kind.ext}`;
-    const dest = path.join(config.uploadDir, filename);
-    let written = false;
-    try {
-      const row = await withTx(pool, async (db) => {
+    const row = await withTx(pool, async (db) => {
         await db.query('SELECT id FROM barbers WHERE id=$1 FOR UPDATE', [req.user.barberId]); // serialise the cap check
         const c = await db.query('SELECT count(*) AS n, COALESCE(max(sort), 0) AS top FROM portfolio WHERE barber_id=$1', [req.user.barberId]);
         if (c.rows[0].n >= MAX_PORTFOLIO_ITEMS) throw conflict('portfolio_full', `A portfolio can hold at most ${MAX_PORTFOLIO_ITEMS} photos; delete one first`);
-        await writeFile(dest, req.file.buffer, { flag: 'wx', mode: 0o644 });
-        written = true;
+        await db.query('INSERT INTO photo_files (name, mime, bytes) VALUES ($1,$2,$3)', [filename, kind.mime, req.file.buffer]);
         const ins = await db.query(
           'INSERT INTO portfolio (barber_id, image_path, caption, sort) VALUES ($1,$2,$3,$4) RETURNING id, image_path, caption',
           [req.user.barberId, filename, caption, c.rows[0].top + 1],
@@ -205,10 +191,6 @@ export function createBarberRouter(ctx) {
         return ins.rows[0];
       });
       res.status(201).json({ photo: { id: row.id, url: `/uploads/${row.image_path}`, caption: row.caption } });
-    } catch (e) {
-      if (written) await unlink(dest).catch(() => {});
-      throw e;
-    }
   });
 
   r.delete('/portfolio/:id', needs('portfolio', 'your photos'), async (req, res) => {
@@ -216,9 +198,7 @@ export function createBarberRouter(ctx) {
     const d = await pool.query('DELETE FROM portfolio WHERE id=$1 AND barber_id=$2 RETURNING image_path', [id, req.user.barberId]);
     if (!d.rowCount) throw notFound('Photo not found');
     await recordAudit(pool, actorOf(req.user), { action: 'barber_photo_removed', barberId: req.user.barberId, summary: `${req.user.name} removed a photo from their work` });
-    // image_path is server-generated, but never let a bad row escape the upload dir.
-    const file = path.join(config.uploadDir, path.basename(d.rows[0].image_path));
-    await unlink(file).catch(() => {});
+    await pool.query('DELETE FROM photo_files WHERE name=$1', [d.rows[0].image_path]);
     res.json({ ok: true });
   });
 

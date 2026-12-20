@@ -87,7 +87,7 @@ describe('service worker', () => {
 
   it('never caches live data: API calls and the live stream go straight to the network', async () => {
     const src = await text('/sw.js');
-    assert.match(src, /pathname\.startsWith\('\/api\/'\)\) return;/);
+    assert.match(src, /pathname\.startsWith\(`\$\{BASE\}\/api\/`\)\) return;/);
   });
 
   it('has an offline page that works without any other file', async () => {
@@ -137,8 +137,7 @@ describe('speed on slow phones', () => {
   });
 
   it('lets phones keep uploaded photos for a long time (their names never repeat)', async () => {
-    const { writeFileSync } = await import('node:fs');
-    writeFileSync(path.join(env.config.uploadDir, 'cache-test.png'), Buffer.from('x'));
+    await env.pool.query("INSERT INTO photo_files (name, mime, bytes) VALUES ('cache-test.png','image/png','x')");
     const res = await get('/uploads/cache-test.png');
     assert.match(res.headers.get('cache-control'), /max-age=\d{6,}.*immutable/);
   });

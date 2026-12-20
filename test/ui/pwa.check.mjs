@@ -52,7 +52,7 @@ await check('the service worker installs and takes control of the site', async (
   await page.reload({ waitUntil: 'load' });
   expect(await page.evaluate(() => !!navigator.serviceWorker.controller), 'page is not controlled');
   const names = await page.evaluate(async () => (await caches.keys()).sort().join());
-  expect(/static-v1/.test(names), names);
+  expect(/static-v2/.test(names), names);
 });
 
 await check('Chrome sees both apps as installable', async () => {
@@ -86,7 +86,7 @@ await check('offline: the staff app also opens, and the API is never served from
   const res = await page.goto(`${env.baseUrl}/staff/login`, { waitUntil: 'domcontentloaded' });
   expect(res && res.status() === 200, 'no response');
   await page.waitForTimeout(800);
-  const cached = await page.evaluate(async () => { const c = await caches.open('static-v1'); return (await c.keys()).map((r) => new URL(r.url).pathname).filter((u) => u.startsWith('/api/')); });
+  const cached = await page.evaluate(async () => { const c = await caches.open('static-v2'); return (await c.keys()).map((r) => new URL(r.url).pathname).filter((u) => u.startsWith('/api/')); });
   expect(cached.length === 0, `API responses stored: ${cached}`);
   await ctx.setOffline(false);
 });
@@ -98,13 +98,11 @@ await check('back online, a booking page still loads real data', async () => {
 });
 
 await check('a barber photo is kept on the phone after the first view', async () => {
-  const { writeFileSync } = await import('node:fs');
-  const { default: path } = await import('node:path');
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
-  writeFileSync(path.join(env.config.uploadDir, 'phototest.png'), png);
+  await env.pool.query("INSERT INTO photo_files (name, mime, bytes) VALUES ('phototest.png','image/png',$1)", [png]);
   await page.evaluate(() => fetch('/uploads/phototest.png').then((r) => r.blob()));
   await page.waitForTimeout(300);
-  const kept = await page.evaluate(async () => !!(await (await caches.open('images-v1')).match('/uploads/phototest.png')));
+  const kept = await page.evaluate(async () => !!(await (await caches.open('images-v2')).match('/uploads/phototest.png')));
   expect(kept, 'photo not stored');
 });
 

@@ -23,8 +23,9 @@ export function createHubtelProvider({ pool, config, fetchImpl = globalThis.fetc
           body: JSON.stringify({ From: h.from, To: to.replace(/^\+/, ''), Content: text }),
           signal: AbortSignal.timeout(8000),
         });
-        if (!res.ok) throw new Error(`Hubtel HTTP ${res.status}`);
-        await logAlert(pool, { channel: 'hubtel', to, template, payload, status: 'sent' });
+        const reply = String(await res.text?.().catch(() => '') ?? '').slice(0, 300); // kept in the log: it has Hubtel's message id, or its reason
+        if (!res.ok) throw new Error(`Hubtel HTTP ${res.status} ${reply}`.trim());
+        await logAlert(pool, { channel: 'hubtel', to, template, payload: { ...payload, reply }, status: 'sent' });
         return { status: 'sent' };
       } catch (e) {
         await logAlert(pool, { channel: 'hubtel', to, template, payload, status: 'failed', error: e.message });

@@ -1,6 +1,6 @@
 // Staff app: login, role-based home, shell. Real URLs under /staff (the server serves staff.html for them).
 import { ApiError, api } from '../api.js';
-import { fill, h } from '../dom.js';
+import { BASE, fill, h } from '../dom.js';
 import { installBox } from '../pwa.js';
 import { staff, setUnauthorizedHandler } from './api.js';
 import { barberView } from './barber.js';
@@ -15,7 +15,7 @@ const homeFor = (user) => (user.role === 'barber' ? '/staff/barber' : '/staff/cl
 const ROLE_LABEL = { barber: 'Barber', clerk: 'Clerk', admin: 'Admin' };
 
 function go(url, { replace = false } = {}) {
-  history[replace ? 'replaceState' : 'pushState']({}, '', url);
+  history[replace ? 'replaceState' : 'pushState']({}, '', BASE + url);
   route();
 }
 
@@ -137,7 +137,7 @@ async function route() {
   const seq = ++state.seq;
   state.cleanup?.();
   state.cleanup = null;
-  const path = location.pathname.replace(/\/+$/, '') || '/staff';
+  const path = location.pathname.slice(BASE.length).replace(/\/+$/, '') || '/staff';
   if (path === '/staff') return go(state.user ? homeFor(state.user) : '/staff/login', { replace: true });
   const def = ROUTES[path];
   if (!def) {
@@ -172,9 +172,9 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest?.('a[href]');
   if (!a || a.target) return;
   const url = new URL(a.href, location.href);
-  if (url.origin !== location.origin || !url.pathname.startsWith('/staff')) return;
+  if (url.origin !== location.origin || !url.pathname.startsWith(`${BASE}/staff`)) return;
   e.preventDefault();
-  go(url.pathname + url.search);
+  go(url.pathname.slice(BASE.length) + url.search);
 });
 window.addEventListener('popstate', route);
 

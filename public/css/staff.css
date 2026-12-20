@@ -142,7 +142,7 @@
 .staff-row.dim { opacity: .6; }
 .staff-main { display: flex; flex-direction: column; gap: 8px; }
 .flags { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 6px; }
-.check { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); }
+.check { display: inline-flex; width: auto; height: auto; border: none; border-radius: 0; justify-content: flex-start; gap: 8px; align-items: center; font-size: 14px; color: var(--muted); }
 .check input { width: 18px; height: 18px; accent-color: var(--accent); }
 @media (max-width: 640px) {
   .history li { grid-template-columns: 1fr; gap: 2px; }
@@ -152,3 +152,18 @@
 /* Backup reminder: a dot on the Admin tab and a warm line in the Backup card */
 .tab .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
 .backup-due { color: var(--text); font-weight: 600; }
+
+/* Waiting rows, shop setup, owner screen */
+.handover { margin-bottom: 16px; }
+.staff-list + .sub-title { margin-top: 28px; }
+.row-actions { align-items: center; }
+.secret + .btn { margin-top: 10px; }
+.wait-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.todo { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.todo li { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
+.todo li.done { color: var(--muted); }
+.row-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.staff-row > .inline-slot { flex: 1 0 100%; }
+.secret { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; overflow-wrap: anywhere; user-select: all; }
+.handover { border-color: var(--accent); }
+@media (max-width: 640px) { .wait-row { grid-template-columns: 34px 1fr; } .wait-actions { grid-column: 2; justify-content: flex-start; } }

@@ -1,5 +1,7 @@
 // Live updates from the server (Server-Sent Events). The browser reconnects by itself; after a reconnect we ask for a full refresh,
 // because events sent while we were offline are gone. A slow poll covers anything else.
+import { BASE } from '../dom.js';
+
 let indicator = null;
 
 export function attachIndicator(el) { indicator = el; }
@@ -17,7 +19,7 @@ export function connectLive(onChange, { pollMs = 60000 } = {}) {
   let timer;
   show('connecting');
   try {
-    es = new EventSource('/api/events');
+    es = new EventSource(`${BASE}/api/events`);
   } catch {
     show('offline');
   }

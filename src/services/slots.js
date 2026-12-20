@@ -1,6 +1,6 @@
 // Pure slot engine. No I/O, no DB, no clock (pass `now`).
 //
-// Slot STEP = barber.avg_cut_min. A slot starting at `s` for a service of `durationMin`
+// Slot STEP = barber.avg_cut_min + buffer, so back-to-back slots can all be booked. A slot starting at `s` for a service of `durationMin`
 // occupies [s, s + durationMin + buffer). It is available when that interval
 //   - lies inside one working-hours window for that weekday,
 //   - overlaps no blocking booking (each booking occupies [start, start + duration + buffer)),
@@ -27,6 +27,9 @@ export function serviceDuration(service, barber) {
   }
 }
 
+/** Minutes between slot starts. Without the buffer in it, every booking would also block the slot after it. */
+export const slotStep = (barber) => barber.avg_cut_min + (barber.buffer_min ?? 5);
+
 /**
  * @param {object} p
  * @param {{avg_cut_min:number, buffer_min?:number}} p.barber
@@ -47,8 +50,8 @@ export function getSlots({ barber, durationMin, date, hours, timeOff = [], booki
 
   if (timeOff.some((t) => (typeof t === 'string' ? t : t.date) === date)) return [];
 
-  const step = barber.avg_cut_min;
   const buffer = barber.buffer_min ?? 5;
+  const step = slotStep(barber);
   const weekday = weekdayOf(date);
   const windows = hours
     .filter((h) => h.weekday === weekday)
